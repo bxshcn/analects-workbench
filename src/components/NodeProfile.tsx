@@ -1,7 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
 import { ChevronDown, FileText, Info } from "lucide-react";
 import { useAnalectsStore } from "../store/analectsStore";
-import { NODE_TYPE_COLOR, NODE_TYPE_LABEL } from "../lib/constants";
+import {
+  NODE_TYPE_COLOR,
+  NODE_TYPE_LABEL,
+  WORK_NODE_FALLBACK,
+  WORK_NODE_ID,
+} from "../lib/constants";
 import { InlineSkeleton } from "./Skeleton";
 import type { CoreNode, DetailNode } from "../types/data";
 
@@ -11,6 +16,7 @@ export function useAnchorNode(): {
   detailsLoading: boolean;
   detailsError: boolean;
   isCore: boolean;
+  isWork: boolean;
 } {
   const anchorId = useAnalectsStore((state) => state.anchorId);
   const core = useAnalectsStore((state) => state.data.core.data);
@@ -20,7 +26,8 @@ export function useAnchorNode(): {
     const detail = anchorId
       ? (detailsState.data?.[anchorId] ?? null)
       : null;
-    const node = coreNode ?? detail;
+    const isWork = anchorId === WORK_NODE_ID;
+    const node = coreNode ?? detail ?? (isWork ? WORK_NODE_FALLBACK : null);
     const isCore = (core?.edges ?? []).some(
       (edge) => edge.source_id === anchorId || edge.target_id === anchorId,
     );
@@ -31,12 +38,14 @@ export function useAnchorNode(): {
         detailsState.status === "loading" || detailsState.status === "idle",
       detailsError: detailsState.status === "error",
       isCore,
+      isWork,
     };
   }, [anchorId, core, detailsState]);
 }
 
 export function NodeProfile() {
-  const { node, detail, detailsLoading, detailsError, isCore } = useAnchorNode();
+  const { node, detail, detailsLoading, detailsError, isCore, isWork } =
+    useAnchorNode();
   const [expanded, setExpanded] = useState(false);
   const anchorId = useAnalectsStore((state) => state.anchorId);
 
@@ -53,7 +62,8 @@ export function NodeProfile() {
 
   return (
     <section
-      className="rounded-lg border border-ink/10 bg-white/80 p-5 shadow-paper sm:p-6"
+      id="node-profile"
+      className="scroll-mt-[calc(var(--history-h,3.5rem)+1rem)] rounded-lg border border-ink/10 bg-white/80 p-5 shadow-paper sm:p-6"
       aria-label="当前节点档案"
     >
       <div className="flex flex-wrap items-baseline gap-x-4 gap-y-2">
@@ -74,7 +84,7 @@ export function NodeProfile() {
           {NODE_TYPE_LABEL[node.type]}
         </span>
         <span className="text-[10px] tracking-[0.16em] text-ink-faint">
-          {isCore ? "核心节点" : "扩展节点"}
+          {isWork ? "全文典籍" : isCore ? "核心节点" : "扩展节点"}
         </span>
         {node.source_refs.length > 0 ? (
           <span className="ml-auto flex items-center gap-1 text-[11px] text-ink-faint">

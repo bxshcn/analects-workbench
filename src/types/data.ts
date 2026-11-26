@@ -6,7 +6,8 @@ export type NodeType =
   | "institution"
   | "office"
   | "polity"
-  | "role";
+  | "role"
+  | "work";
 
 export type Relation =
   | "PRAISES"

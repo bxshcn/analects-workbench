@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { fetchJson } from "../lib/api";
 import { computeCoreNodeIds } from "../lib/graph";
-import { TAB1_DEFAULT_RELATIONS } from "../lib/constants";
+import { TAB1_DEFAULT_RELATIONS, WORK_NODE_ID, WORK_NODE_FALLBACK } from "../lib/constants";
 import type {
   CoEdgePackage,
   CoreEdge,
@@ -29,6 +29,7 @@ export interface FocusEdge {
 
 export type FocusState = FocusNode | FocusEdge | null;
 export type LoadStatus = "idle" | "loading" | "ready" | "error";
+export type BottomPane = "profile" | "relations" | "verses";
 
 export interface PackageState<T> {
   status: LoadStatus;
@@ -64,7 +65,6 @@ export interface ToastMessage {
 export interface AnalectsState {
   data: DatasetState;
   tab1Relations: Relation[];
-  logArc: boolean;
   focus: FocusState;
   hover: FocusState;
   anchorId: string | null;
@@ -73,6 +73,7 @@ export interface AnalectsState {
   query: ActiveQuery | null;
   readingCode: string | null;
   extendedExploration: boolean;
+  bottomPane: BottomPane;
   toast: ToastMessage | null;
   hydrated: boolean;
 }
@@ -88,7 +89,6 @@ export interface AnalectsActions {
   loadBackground: (force?: boolean) => Promise<void>;
   retryBackground: () => Promise<void>;
   selectTab1Relation: (relation: Relation) => void;
-  setLogArc: (value: boolean) => void;
   setHover: (state: FocusState) => void;
   setLocked: (state: FocusState) => void;
   clearFocus: () => void;
@@ -103,6 +103,7 @@ export interface AnalectsActions {
   selectHistory: (index: number) => void;
   clearHistory: () => void;
   returnToLastCore: () => void;
+  setBottomPane: (pane: BottomPane) => void;
   showToast: (message: string, kind?: ToastKind) => void;
   dismissToast: () => void;
   dismissExtendedExploration: () => void;
@@ -138,6 +139,12 @@ function nodeName(
   nodeId: string | null | undefined,
 ): string | null {
   if (!nodeId) return null;
+  if (nodeId === WORK_NODE_ID) {
+    return (
+      state.data.details.data?.[nodeId]?.canonical_name ??
+      WORK_NODE_FALLBACK.canonical_name
+    );
+  }
   const fromCore = state.data.core.data?.nodes.find((node) => node.id === nodeId);
   if (fromCore) return fromCore.canonical_name;
   return state.data.details.data?.[nodeId]?.canonical_name ?? null;
@@ -171,7 +178,6 @@ const initialState: AnalectsState = {
     verses: { status: "idle", data: null, error: null },
   },
   tab1Relations: [...TAB1_DEFAULT_RELATIONS],
-  logArc: true,
   focus: null,
   hover: null,
   anchorId: null,
@@ -180,6 +186,7 @@ const initialState: AnalectsState = {
   query: null,
   readingCode: null,
   extendedExploration: false,
+  bottomPane: "profile",
   toast: null,
   hydrated: false,
 };
@@ -290,8 +297,6 @@ export const useAnalectsStore = create<AnalectsStore>((set, get) => {
 
     selectTab1Relation: (relation) => set({ tab1Relations: [relation] }),
 
-    setLogArc: (value) => set({ logArc: value }),
-
     setHover: (value) => set({ hover: value }),
 
     setLocked: (value) => set({ focus: value }),
@@ -307,12 +312,34 @@ export const useAnalectsStore = create<AnalectsStore>((set, get) => {
     anchorNode: (nodeId, options = {}) => {
       const state = get();
       const origin = options.origin ?? "index";
+      const name = nodeName(state, nodeId) ?? nodeId;
+
+      if (nodeId === WORK_NODE_ID) {
+        set({
+          anchorId: nodeId,
+          query: null,
+          readingCode: null,
+          focus: null,
+          hover: null,
+          extendedExploration: false,
+          bottomPane: "relations",
+          toast:
+            options.toast === true
+              ? {
+                  id: ++toastCounter,
+                  kind: "anchor",
+                  message: `已打开《论语》全文索引 · 按 j 查看`,
+                }
+              : state.toast,
+        });
+        return;
+      }
+
       const shouldPush = options.pushHistory ?? origin !== "deepLink";
       const historyState = shouldPush
         ? nextHistory(state, nodeId)
         : { history: state.history, historyIndex: state.historyIndex };
       const isCore = coreness(state).has(nodeId);
-      const name = nodeName(state, nodeId) ?? nodeId;
 
       set({
         anchorId: nodeId,
@@ -323,8 +350,9 @@ export const useAnalectsStore = create<AnalectsStore>((set, get) => {
         focus: focusNodeState(nodeId),
         hover: null,
         extendedExploration: origin === "index" && !isCore,
+        bottomPane: "profile",
         toast:
-          options.toast === true || origin === "canvas"
+          options.toast === true
             ? {
                 id: ++toastCounter,
                 kind: "anchor",
@@ -361,14 +389,17 @@ export const useAnalectsStore = create<AnalectsStore>((set, get) => {
         },
         readingCode: null,
         extendedExploration: false,
+        bottomPane: "verses",
       });
     },
 
-    setQuery: (query) => set({ query, readingCode: null }),
+    setQuery: (query) =>
+      set({ query, readingCode: null, bottomPane: "verses" }),
 
     clearQuery: () => set({ query: null }),
 
-    setReadingCode: (code) => set({ readingCode: code }),
+    setReadingCode: (code) =>
+      set({ readingCode: code, bottomPane: code ? "verses" : "profile" }),
 
 
     selectHistory: (index) => {
@@ -385,13 +416,14 @@ export const useAnalectsStore = create<AnalectsStore>((set, get) => {
         focus: focusNodeState(nodeId),
         hover: null,
         extendedExploration: !isCore,
+        bottomPane: "profile",
         toast: null,
       });
     },
 
     clearHistory: () => {
       const state = get();
-      if (!state.anchorId) {
+      if (!state.anchorId || state.anchorId === WORK_NODE_ID) {
         set({ history: [], historyIndex: -1 });
         return;
       }
@@ -408,6 +440,8 @@ export const useAnalectsStore = create<AnalectsStore>((set, get) => {
         }
       }
     },
+
+    setBottomPane: (pane) => set({ bottomPane: pane }),
 
     showToast: (message, kind = "notice") =>
       set({ toast: { id: ++toastCounter, kind, message } }),
@@ -428,6 +462,22 @@ export const useAnalectsStore = create<AnalectsStore>((set, get) => {
           query: null,
           readingCode: null,
           extendedExploration: false,
+          bottomPane: "profile",
+          toast: null,
+        });
+        return;
+      }
+      if (nodeId === WORK_NODE_ID) {
+        set({
+          anchorId: nodeId,
+          history: [],
+          historyIndex: -1,
+          focus: null,
+          hover: null,
+          query: null,
+          readingCode: null,
+          extendedExploration: false,
+          bottomPane: "relations",
           toast: null,
         });
         return;
@@ -455,6 +505,7 @@ export const useAnalectsStore = create<AnalectsStore>((set, get) => {
         focus,
         hover: null,
         extendedExploration: extended,
+        bottomPane: query ? "verses" : "profile",
         toast: null,
       });
     },

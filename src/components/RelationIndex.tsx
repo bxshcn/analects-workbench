@@ -11,6 +11,7 @@ import {
   type IndexEdgeItem,
 } from "../lib/graph";
 import { prefersReducedMotion } from "../hooks/useElementSize";
+import { indexScrollRunway, scrollDetailTo } from "../lib/scroll";
 import type { CoreNode } from "../types/data";
 
 interface ScrollHintState {
@@ -29,9 +30,11 @@ export function RelationIndex() {
   const navigate = useAnalectsStore((state) => state.anchorNode);
   const setQuery = useAnalectsStore((state) => state.setQuery);
   const setReadingCode = useAnalectsStore((state) => state.setReadingCode);
+  const setBottomPane = useAnalectsStore((state) => state.setBottomPane);
   const retryBackground = useAnalectsStore((state) => state.retryBackground);
   const { node, detailsLoading } = useAnchorNode();
   const [hint, setHint] = useState<ScrollHintState | null>(null);
+  const [runway, setRunway] = useState(0);
   const hintTimer = useRef<number | null>(null);
   const detectTimer = useRef<number | null>(null);
 
@@ -83,7 +86,15 @@ export function RelationIndex() {
       edgeKey: `${item.edge.source_id}|${item.edge.relation}|${item.edge.target_id}`,
       origin: "capsule",
     });
+    setBottomPane("verses");
+    window.requestAnimationFrame(() => scrollDetailTo("verse-research"));
     scheduleScrollHint();
+  };
+
+  const handleReadVerse = (code: string) => {
+    setReadingCode(code);
+    setBottomPane("verses");
+    window.requestAnimationFrame(() => scrollDetailTo("verse-research"));
   };
 
   const clearHintTimer = () => {
@@ -128,6 +139,7 @@ export function RelationIndex() {
   useEffect(() => {
     clearHintTimer();
     setHint(null);
+    setRunway(0);
     return clearHintTimer;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [anchorId]);
@@ -178,9 +190,12 @@ export function RelationIndex() {
   const jumpToGroup = (id: string) => {
     const target = document.getElementById(id);
     if (!target) return;
-    target.scrollIntoView({
-      behavior: prefersReducedMotion() ? "auto" : "smooth",
-      block: "start",
+    setRunway(indexScrollRunway(id));
+    window.requestAnimationFrame(() => {
+      target.scrollIntoView({
+        behavior: prefersReducedMotion() ? "auto" : "smooth",
+        block: "start",
+      });
     });
   };
 
@@ -212,7 +227,7 @@ export function RelationIndex() {
       </div>
 
       <nav
-        className="sticky top-0 z-20 -mx-4 mt-3 border-b border-ink/10 bg-paper/95 px-4 py-2 backdrop-blur-sm sm:-mx-5 sm:px-5"
+        className="sticky top-[calc(var(--history-h,3.5rem)+var(--mobile-tabs-h,3.25rem))] z-20 -mx-4 mt-3 border-b border-ink/10 bg-paper/95 px-4 py-2 backdrop-blur-sm sm:-mx-5 sm:px-5 lg:top-0"
         aria-label="关系快捷跳转"
       >
         <div className="flex flex-wrap items-center gap-1.5">
@@ -248,7 +263,7 @@ export function RelationIndex() {
           <section
             id={relationGroupId("none:CO_OCCURS_WITH")}
             aria-label="共现"
-            className="scroll-mt-20"
+            className="scroll-mt-[calc(var(--history-h,3.5rem)+var(--mobile-tabs-h,3.25rem)+4rem)] lg:scroll-mt-20"
           >
             <GroupHeader title="共现" count={0} muted />
             {coState.status === "error" ? (
@@ -280,7 +295,7 @@ export function RelationIndex() {
         <section
           id={sourceGroupId}
           aria-label="典籍出处"
-          className="scroll-mt-20"
+          className="scroll-mt-[calc(var(--history-h,3.5rem)+var(--mobile-tabs-h,3.25rem)+4rem)]"
         >
           <GroupHeader
             title="典籍出处"
@@ -325,7 +340,7 @@ export function RelationIndex() {
             <SourceVerseList
               verses={sourceVerses}
               readingCode={readingCode}
-              onRead={(code) => setReadingCode(code)}
+              onRead={handleReadVerse}
             />
           )}
         </section>
@@ -338,6 +353,7 @@ export function RelationIndex() {
         </p>
         <p className="mt-1">实线为核心节点，虚线为扩展节点。权重为关联章句数。</p>
       </div>
+      <div aria-hidden style={{ height: runway }} />
     </section>
 
       {hint ? (

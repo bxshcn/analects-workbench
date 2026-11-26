@@ -1,18 +1,27 @@
 import { useEffect, useMemo, useRef } from "react";
-import { Eraser } from "lucide-react";
+import { Eraser, LibraryBig } from "lucide-react";
 import { useAnalectsStore } from "../store/analectsStore";
-import { NODE_TYPE_COLOR, NODE_TYPE_LABEL } from "../lib/constants";
+import {
+  NODE_TYPE_COLOR,
+  NODE_TYPE_LABEL,
+  WORK_NODE_FALLBACK,
+  WORK_NODE_ID,
+} from "../lib/constants";
 import { computeCoreNodeIds } from "../lib/graph";
+import { useElementSize } from "../hooks/useElementSize";
 import type { CoreNode } from "../types/data";
 
 export function HistoryBar() {
   const history = useAnalectsStore((state) => state.history);
   const historyIndex = useAnalectsStore((state) => state.historyIndex);
+  const anchorId = useAnalectsStore((state) => state.anchorId);
   const core = useAnalectsStore((state) => state.data.core.data);
   const details = useAnalectsStore((state) => state.data.details.data);
   const selectHistory = useAnalectsStore((state) => state.selectHistory);
   const clearHistory = useAnalectsStore((state) => state.clearHistory);
+  const anchorNode = useAnalectsStore((state) => state.anchorNode);
   const listRef = useRef<HTMLDivElement | null>(null);
+  const [barRef, barSize] = useElementSize<HTMLDivElement>();
 
   const nodeById = useMemo(() => {
     const map = new Map<string, CoreNode>();
@@ -27,6 +36,19 @@ export function HistoryBar() {
     () => computeCoreNodeIds(core?.edges ?? []),
     [core],
   );
+
+  const workNode = nodeById.get(WORK_NODE_ID) ?? WORK_NODE_FALLBACK;
+  const pinnedActive = anchorId === WORK_NODE_ID;
+
+  useEffect(() => {
+    const root = document.documentElement;
+    if (barSize.height > 0) {
+      root.style.setProperty("--history-h", `${barSize.height}px`);
+    }
+    return () => {
+      root.style.removeProperty("--history-h");
+    };
+  }, [barSize.height]);
 
   useEffect(() => {
     const container = listRef.current;
@@ -53,10 +75,38 @@ export function HistoryBar() {
   }, [history.length]);
 
   return (
-    <div className="sticky top-0 z-30 border-b border-ink/10 bg-paper/95 shadow-[0_1px_0_rgba(43,43,43,0.04)] backdrop-blur-sm">
+    <div
+      ref={barRef}
+      className="sticky top-0 z-30 border-b border-ink/10 bg-paper/95 shadow-[0_1px_0_rgba(43,43,43,0.04)] backdrop-blur-sm"
+    >
       <div className="mx-auto flex w-full max-w-[1440px] items-center gap-2 px-3 py-2.5 sm:px-6 lg:px-10">
-        <div className="hidden shrink-0 items-center gap-2 pr-2 text-[10px] tracking-[0.2em] text-ink-faint sm:flex">
-          <span className="h-3 w-px bg-ink/20" aria-hidden />
+        <button
+          type="button"
+          onClick={() =>
+            anchorNode(WORK_NODE_ID, {
+              origin: "history",
+              pushHistory: false,
+            })
+          }
+          aria-current={pinnedActive ? "true" : undefined}
+          aria-label="论语，典籍，固定入口"
+          title="《论语》全文索引"
+          className={`flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs transition-colors max-sm:min-h-[44px] ${
+            pinnedActive
+              ? "border-vermilion/60 bg-vermilion/[0.06] text-vermilion-deep"
+              : "border-ink/25 bg-white text-ink hover:border-vermilion/50"
+          }`}
+        >
+          <LibraryBig size={14} strokeWidth={1.5} aria-hidden />
+          <span>{workNode.canonical_name}</span>
+          <span className="text-[9px] text-ink-faint">
+            {NODE_TYPE_LABEL[workNode.type]}
+          </span>
+        </button>
+
+        <span className="h-5 w-px shrink-0 bg-ink/15" aria-hidden />
+
+        <div className="hidden shrink-0 items-center gap-2 pr-1 text-[10px] tracking-[0.2em] text-ink-faint sm:flex">
           历史
         </div>
         <div className="fade-mask-x min-w-0 flex-1 overflow-hidden">
@@ -65,14 +115,15 @@ export function HistoryBar() {
           ) : (
             <div
               ref={listRef}
-              className="no-scrollbar flex items-center gap-2 overflow-x-auto px-1 py-1"
+              className="no-scrollbar flex items-center gap-2 overflow-x-auto overscroll-x-contain px-1 py-1"
               role="group"
               aria-label="历史节点"
             >
               {history.map((id, index) => {
                 const node = nodeById.get(id);
                 const isCore = coreIds.has(id);
-                const active = index === historyIndex;
+                const active =
+                  anchorId === id && index === historyIndex;
                 return (
                   <button
                     key={`${id}-${index}`}
@@ -114,7 +165,7 @@ export function HistoryBar() {
           <button
             type="button"
             onClick={clearHistory}
-            aria-label="清空历史，仅保留当前节点"
+            aria-label="清空历史，不影响论语固定入口"
             title="清空历史"
             className="grid min-h-[36px] min-w-[36px] shrink-0 place-items-center rounded-full border border-ink/15 bg-white text-ink-soft transition-colors hover:border-vermilion/50 hover:text-vermilion max-sm:min-h-[44px] max-sm:min-w-[44px]"
           >

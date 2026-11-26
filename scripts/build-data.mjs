@@ -18,6 +18,7 @@ const NODE_TYPES = new Set([
   "office",
   "polity",
   "role",
+  "work",
 ]);
 
 const VISUAL_TYPES = new Set(["person", "virtue", "vice", "persona"]);
@@ -220,6 +221,8 @@ function validateSource(nodes, edges, verses) {
   }
 
   for (const node of nodes) {
+    // 典籍根节点是语料入口，不参与强语义/共现边；其余实体节点仍须至少进入一条关系。
+    if (node.type === "work") continue;
     assert(used.has(node.id), `孤儿节点: ${node.id}`);
   }
 
@@ -361,7 +364,10 @@ function main() {
       verses: verses.length,
       coreGraphNodes: coreNodes.length,
       coreNodes: nodeStats.filter((stat) => stat.isCore).length,
-      extendedNodes: nodeStats.filter((stat) => !stat.isCore).length,
+      extendedNodes: nodeStats.filter(
+        (stat) => !stat.isCore && stat.type !== "work",
+      ).length,
+      workNodes: nodeStats.filter((stat) => stat.type === "work").length,
     },
     relationCounts,
     weightRule:

@@ -18,7 +18,7 @@
 
 - 构建工具与框架：Vite + React 18+ + TypeScript，纯客户端 SPA。
 - 状态管理：Zustand，单一 `useAnalectsStore`。集中管理：
-  - Tab1 三关系单选与对数弧长开关；
+  - Tab1 三关系单选与对数弧长常量；
   - 主图聚焦态；
   - 历史节点栈与游标；
   - 当前锚点节点；
@@ -56,7 +56,7 @@
 | 字段 | 类型 | 说明 |
 |---|---|---|
 | `id` | string | 唯一标识 |
-| `type` | string | 8 类节点类型之一 |
+| `type` | string | 9 类节点类型之一 |
 | `canonical_name` | string | 规范名称 |
 | `source_refs` | string[] | 该节点出现的章句 `code` 列表 |
 | `gloss` | string | 训诂/概要释义 |
@@ -75,6 +75,7 @@
 | `office` | 官职 | 非可视类型 |
 | `polity` | 邦国 | 非可视类型 |
 | `role` | 角色 | 非可视类型 |
+| `work` | 典籍 | 非可视类型；语料根节点，不参与强语义/共现边 |
 
 “可视类型 / 非可视类型”是节点类型分类；“核心节点 / 扩展节点”是按是否参与强语义边计算的运行状态，二者不是同一维度，详见 3.5。
 
@@ -136,6 +137,7 @@
 - Tab1 弧长是在运行时对当前勾选关系的关联边 `edge.weight` 求和。
 - 核心节点判定：参与至少一条强语义边；扩展节点判定：只参与共现边。该判定由前端从边集合现算，不依赖节点权重。
 - 可视类型节点全部进入 `core-graph.json`；其中未参与强语义边者属于“可视扩展节点”，仍可在核心包中找到，但不属于“核心节点”。
+- `work` 典籍根节点不进入核心包，也不计入核心/扩展节点；它只提供全书 `source_refs` 与全文索引入口。
 
 ## 4. 数据构建与加载
 
@@ -154,7 +156,7 @@
   - 校验 `meta.counts`、`meta.relationCounts` 由当前数据派生；
   - 校验 `meta.source` 的 SHA-256 与当前源文件一致；
   - 校验 `node.degree`、`node.weight` 未进入公开数据包；
-  - 运行 `node scripts/validate-data.mjs --rules` 可查看 R01 到 R24 的规则说明。
+  - 运行 `node scripts/validate-data.mjs --rules` 可查看 R01 到 R25 的规则说明。
 - App 只 fetch `public/data`，禁止 import `src/data`。
 
 ### 4.2 数据包
@@ -229,7 +231,7 @@ meta.json          { version, generatedAt, source, counts, relationCounts, weigh
 - 三个互斥单选项：赞美、批评、品评。
 - 不设分割线、不设分组；不为三类关系预设颜色。
 - 默认选择赞美。
-- 筛选器内放置“对数弧长”开关，默认打开。
+- 对数弧长固定启用，由代码常量 `TAB1_LOG_ARC` 控制；界面不显示开关。
 - 筛选变化时，节点集合、弦图布局与底部状态同步更新。
 
 ### 6.3 对数弧长
@@ -250,14 +252,14 @@ meta.json          { version, generatedAt, source, counts, relationCounts, weigh
   - 源端宽度：`weight(edge) / rawTotal(source) * arcValue(source)`；
   - 目标端宽度：`weight(edge) / rawTotal(target) * arcValue(target)`。
 - 这样每个人的弧段总长严格等于 `arcValue(p)`；同一条边在两端可能有不同宽度，形成自然的收束效果。
-- 开关关闭时，`arcValue` 等于 `rawTotal`，两端宽度一致，退化为普通弦图。
-- 默认打开。切换时使用平滑过渡，不重建数据。
+- 代码常量 `TAB1_LOG_ARC` 为 `false` 时，`arcValue` 等于 `rawTotal`，两端宽度一致，退化为普通弦图。
+- 当前默认 `TAB1_LOG_ARC = true`。切换常量后使用平滑过渡，不重建数据。
 - 对数缩放使用自然对数 `log1p`，避免权重为 1 时取值为 0。
 
 预期效果不硬编码具体数值；构建后由 `scripts/output/data-snapshot.md` 输出各筛选模式下的孔子弧长占比，验收时以该报告为准。
 
-- 筛选器内显示小字提示：“弧长为对数缩放，权重数值以底部索引为准。”
-- Tooltip 同时显示 `rawTotal` 与当前 `arcValue`，避免误解。
+- 筛选器内显示小字提示：“弧长按关联章句权重分配，具体数值以底部索引为准。”
+- Tooltip 聚焦节点名称、别名与释义摘要，不显示权重统计。
 
 ### 6.4 有向弦图几何
 
@@ -278,7 +280,7 @@ meta.json          { version, generatedAt, source, counts, relationCounts, weigh
 - Click 边：锁定边聚焦态，底部锚定源节点，并激活目标节点的“查原文”状态。
 - Click 空白：恢复初始默认态。
 - 键盘：节点与边可通过 Tab 聚焦，Enter 触发点击；Esc 清除锁定。
-- 对数弧长开关切换不触发底部刷新，只重绘弦图几何。
+- 对数弧长常量切换不触发底部刷新，只重绘弦图几何。
 
 ## 7. 视觉降噪与高亮状态机
 
@@ -315,7 +317,7 @@ meta.json          { version, generatedAt, source, counts, relationCounts, weigh
 7. 筛选变更：
    - 取消勾选即移除对应关系边与因此失去关联的节点；
    - 不做“保留但淡化”的处理；
-   - 对数弧长开关只影响 Tab1 几何，不影响透明度状态机。
+   - 对数弧长常量只影响 Tab1 几何，不影响透明度状态机。
 8. 所有连线设置透明宽热区，命中宽度不小于 8px。
 9. 过渡使用 `transition` 或 `requestAnimationFrame`，避免布局抖动。
 
@@ -340,6 +342,10 @@ meta.json          { version, generatedAt, source, counts, relationCounts, weigh
   - 该节点成为当前锚点；
   - 截断其后的所有历史记录；
   - 同步刷新首屏与底部内容。
+- 历史栏最左侧固定放置“论语 · 典籍”入口，不随列表滚动：
+  - 该入口始终存在，不写入 `history` 数组；
+  - 点击后锚定 `work-lunyu`，打开《论语》全文索引；
+  - 横向滚动或清空历史均不影响该入口。
 - 最右侧固定放置“清空历史”按钮，不随列表滚动：
   - 点击后仅保留当前节点作为新起点；
   - 按钮使用 Lucide 图标，带无障碍标签。
@@ -355,11 +361,17 @@ meta.json          { version, generatedAt, source, counts, relationCounts, weigh
 当前节点档案：
 
 - 名称：`canonical_name`。
-- 类别标签：人物、德性、恶性、人格、制度、官职、邦国、角色。
+- 类别标签：人物、德性、恶性、人格、制度、官职、邦国、角色、典籍。
 - 别名：`alias` 存在时显示，多个别名用顿号分隔。
 - 概要释义：显示 `gloss`。
 - 扩展释义：显示 `commentary`，默认折叠，点击展开。
 - 若详情包尚未加载，显示骨架占位。
+- 锚点为 `work-lunyu` 时：
+  - 名称显示“论语”，类别标签显示“典籍”；
+  - 右栏展示《论语》全文索引；左栏只保留档案与章句考据；
+  - 全文索引按 20 篇分组，默认展开第一篇，支持篇名、章句号与原文搜索；
+  - 搜索框吸顶；未搜索时篇目跳转胶囊吸顶在搜索框下，搜索时隐藏；
+  - 点击章句条目后，在章句区展示该章句完整原文与注疏。
 
 关系章句考据区初始态：
 
@@ -476,10 +488,13 @@ meta.json          { version, generatedAt, source, counts, relationCounts, weigh
 
 第五组“典籍出处”不适用上述关系/类型排序，按 `chapter_num` 升序，再按 `code` 升序。
 
+- “典籍出处”按篇分组展示：每篇显示篇名与章句数，默认展开首篇；可逐篇展开/收起或全部展开。
+- 锚点为 `work-lunyu` 时，右栏渲染全文索引，左栏保留档案与章句考据；不在两处重复渲染 512 个胶囊。
+
 截断与展开：
 
 - 文本共现组超过 15 项时，默认展示前 15 项，并提供“展开全部”。
-- 典籍出处组超过 15 项时，默认展示前 15 项，并提供“展开全部”。
+- 典籍出处组按篇分组展示全部篇目；每篇默认折叠或展开首篇，支持逐篇与全部展开。
 - “展开全部”后每批渲染 50 项，提供“收起”恢复前 15 项。
 - 高频节点的共现与出处必须使用分批渲染，避免一次性挂载数百个 DOM 节点。
 
@@ -549,7 +564,7 @@ meta.json          { version, generatedAt, source, counts, relationCounts, weigh
 - 禁止把历史列表写入 URL。
 - 仅对“已提交”的点击状态同步，不对 Hover 同步。
 - 对称关系可省略 `dir`；有向关系必须携带 `dir`。
-- 本文档只保证锚点、目标、关系、方向可深链；筛选状态与对数弧长开关不写入 URL，刷新后回落默认值。
+- 本文档只保证锚点、目标、关系、方向可深链；筛选状态与对数弧长常量不写入 URL，刷新后回落默认值。
 - 切换节点时更新 `document.title`，格式为 `节点名 · 《论语》知识图谱`。
 
 ### 10.2 静态 SEO
@@ -570,10 +585,12 @@ meta.json          { version, generatedAt, source, counts, relationCounts, weigh
 - `og:type` 为 `website`；
 - `og:title`；
 - `og:description`；
-- `og:image` 指向 `/og-preview.jpg`；
+- `og:image` 指向 `%SITE_URL%/og-preview-v2.jpg`，由 `vite.config.ts` 的 `transformIndexHtml` 用 `VITE_SITE_URL` 替换；
+- `twitter:image` 使用同一绝对 URL；
+- 补齐 `og:url`、`og:image:alt`、`og:image:secure_url`；
 - `twitter:card` 为 `summary_large_image`。
 
-`public/og-preview.jpg` 必须存在，尺寸 1200×630，使用宣纸白、墨灰、朱砂红、石青蓝的图文卡片。当前仓库已提供同尺寸占位图 `public/og-preview.jpg`；正式发布前需确认或替换为正式图，并在验收清单中标注占位状态。
+`public/og-preview-v2.jpg` 必须存在，尺寸 1200×630，使用宣纸白、墨灰、朱砂红、石青蓝的图文卡片。当前仓库已提供同尺寸占位图 `public/og-preview-v2.jpg`；正式发布前需确认或替换为正式图，并在验收清单中标注占位状态。
 
 ## 11. 响应式与可访问性
 
@@ -582,13 +599,13 @@ meta.json          { version, generatedAt, source, counts, relationCounts, weigh
 | 视口宽度 | 布局 |
 |---|---|
 | 不小于 1024px | Tab1 弦图居中；底部索引左右分栏 |
-| 768px 到 1023px | 标签缩小；底部索引左右分栏 |
-| 小于 768px | Tab1 弦图占满宽度；底部索引纵向堆叠 |
+| 小于 1024px | Tab1 弦图占满宽度；底部索引单栏页签（档案 / 索引 / 章句） |
 
-- 首屏使用 `100dvh`，兼容移动端地址栏。
+- 首屏使用 `100dvh`，底部索引移动端使用 `100svh` 自然滚动。
 - 移动端不依赖 Hover；点击即选中，再次点击取消。
 - 触摸目标不小于 44×44px。
-- 底部索引在桌面端左右两栏独立滚动；768px 以下改为单栏纵向排列：节点档案、关系章句考据区、关系索引栏依次堆叠；历史栏保持横向滚动。
+- 底部索引在桌面端左右两栏独立滚动；1024px 以下改为单栏页签，避免横屏手机与小平板出现三栏挤压。
+- 历史栏最左侧固定“论语 · 典籍”入口；移动端页签吸顶在历史栏下方。
 
 ### 11.2 可访问性
 
@@ -607,7 +624,7 @@ meta.json          { version, generatedAt, source, counts, relationCounts, weigh
 
 - `node scripts/validate-data.mjs` 退出码为 0。
 - 校验不比较任何固定总数；当前节点、边、章句、关系分布与数据包体积统一由构建脚本写入 `scripts/output/data-snapshot.json` 与 `scripts/output/data-snapshot.md`，验收时查看该报告，不在本文档中硬编码。
-- 规则 R01 到 R24 覆盖：
+- 规则 R01 到 R25 覆盖：
   - 源文件与章句结构；
   - 节点与边的字段、类型、主键唯一；
   - `source_refs` 与 `share_refs` 非空、无重复、外键有效；
@@ -630,7 +647,7 @@ meta.json          { version, generatedAt, source, counts, relationCounts, weigh
 
 - 只显示赞美、批评、品评三类关系。
 - 筛选器为互斥单选，默认选择赞美。
-- 对数弧长开关默认打开。
+- 对数弧长由 `TAB1_LOG_ARC` 常量固定启用，界面不显示开关。
 - 对数开/关与各关系下的孔子弧长占比，以快照报告计算值为准。
 - 开关切换不改变底部权重、排序或章句数量。
 - 弦图方向性只通过源端贴边、目标端内缩表达，不出现箭头图标或箭头字符。
@@ -643,7 +660,7 @@ meta.json          { version, generatedAt, source, counts, relationCounts, weigh
 - 不出现已删除关系及其称谓。
 - 章句卡片默认显示原文，注疏默认折叠。
 - “折叠全部注疏”按钮状态正确。
-- 共现与出处超过 15 项时截断，展开后每批 50 项。
+- 共现组超过 15 项时截断，展开后每批 50 项；典籍出处按篇分组展开。
 - 历史栏可横向滚动、可居中当前节点、可清空、点击旧节点截断后续记录。
 - 核心节点实线、扩展节点虚线。
 - 关键词高亮遵循最长匹配与单字别名规则。
@@ -702,7 +719,7 @@ analects-workbench/
 │     ├─ data-snapshot.json
 │     └─ data-snapshot.md
 ├─ public/
-│  ├─ og-preview.jpg
+│  ├─ og-preview-v2.jpg
 │  └─ data/
 │     ├─ core-graph.json
 │     ├─ node-details.json
@@ -744,5 +761,5 @@ node scripts/validate-data.mjs --rules
 - `public/data` 的五个文件存在；
 - `core-graph.json` 的 gzip 体积小于 30KB；
 - 首屏不请求 `node-details.json`、`co-edges.json`、`verses.json`；
-- `public/og-preview.jpg` 存在且为 1200×630；当前为占位图，正式发布前需确认或替换；
+- `public/og-preview-v2.jpg` 存在且为 1200×630；当前为占位图，正式发布前需确认或替换；
 - 需要核对数据统计时查看 `scripts/output/data-snapshot.md`。

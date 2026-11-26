@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import { useAnalectsStore } from "../store/analectsStore";
 import { parseUrl, replaceUrl, buildUrlState } from "../lib/url";
 import { computeCoreNodeIds, findVerseEdge } from "../lib/graph";
-import { isSymmetricRelation } from "../lib/constants";
+import { isSymmetricRelation, WORK_NODE_ID } from "../lib/constants";
 import type { ActiveQuery } from "../store/analectsStore";
 import type { CoreGraphPackage, NodeDetailMap } from "../types/data";
 
@@ -68,7 +68,8 @@ function resolveDeepLink(
   return {
     nodeId,
     query,
-    extended: nodeId !== null && !coreIds.has(nodeId),
+    extended:
+      nodeId !== null && nodeId !== WORK_NODE_ID && !coreIds.has(nodeId),
     pending: false,
   };
 }

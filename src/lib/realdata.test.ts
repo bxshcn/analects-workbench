@@ -2,7 +2,11 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { computePersonChord } from "./chord";
-import type { CoreGraphPackage } from "../types/data";
+import type {
+  CoreGraphPackage,
+  NodeDetailMap,
+  Verse,
+} from "../types/data";
 
 function readJson<T>(file: string): T {
   return JSON.parse(
@@ -11,6 +15,20 @@ function readJson<T>(file: string): T {
 }
 
 const core = readJson<CoreGraphPackage>("core-graph.json");
+
+describe("《论语》典籍节点", () => {
+  it("source_refs 覆盖全部章句且无重复", () => {
+    const details = readJson<NodeDetailMap>("node-details.json");
+    const verses = readJson<Verse[]>("verses.json");
+    const work = details["work-lunyu"];
+    expect(work).toBeTruthy();
+    expect(work.type).toBe("work");
+    const expected = verses.map((verse) => verse.code).sort();
+    const actual = [...work.source_refs].sort();
+    expect(actual).toEqual(expected);
+    expect(new Set(actual).size).toBe(actual.length);
+  });
+});
 
 describe("真实数据几何", () => {
   it("Tab1 默认与三项全选均能生成完整弦图", () => {

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { useAnalectsStore } from "./analectsStore";
+import { WORK_NODE_ID } from "../lib/constants";
 import type { CoreEdge, CoreGraphPackage, CoreNode } from "../types/data";
 
 const nodes: CoreNode[] = [
@@ -50,7 +51,6 @@ function reset(): void {
       verses: { status: "ready", data: [], error: null },
     },
     tab1Relations: ["PRAISES"],
-    logArc: true,
     focus: null,
     hover: null,
     anchorId: null,
@@ -59,6 +59,7 @@ function reset(): void {
     query: null,
     readingCode: null,
     extendedExploration: false,
+    bottomPane: "profile",
     toast: null,
     hydrated: true,
   });
@@ -67,18 +68,16 @@ function reset(): void {
 describe("useAnalectsStore", () => {
   beforeEach(reset);
 
-  it("默认关系与对数弧长", () => {
+  it("默认关系与底部页签", () => {
     const state = useAnalectsStore.getState();
     expect(state.tab1Relations).toEqual(["PRAISES"]);
-    expect(state.logArc).toBe(true);
+    expect(state.bottomPane).toBe("profile");
   });
 
-  it("Tab1 关系互斥单选，对数开关独立", () => {
+  it("Tab1 关系互斥单选", () => {
     useAnalectsStore.getState().selectTab1Relation("TEACHES");
-    useAnalectsStore.getState().setLogArc(false);
     let next = useAnalectsStore.getState();
     expect(next.tab1Relations).toEqual(["TEACHES"]);
-    expect(next.logArc).toBe(false);
     useAnalectsStore.getState().selectTab1Relation("CRITICIZES");
     next = useAnalectsStore.getState();
     expect(next.tab1Relations).toEqual(["CRITICIZES"]);
@@ -119,6 +118,24 @@ describe("useAnalectsStore", () => {
     next = useAnalectsStore.getState();
     expect(next.anchorId).toBe("per-a");
     expect(next.extendedExploration).toBe(false);
+  });
+
+  it("论语典籍节点固定在历史栏，不写入历史数组", () => {
+    useAnalectsStore.getState().anchorNode("per-a", { origin: "index" });
+    useAnalectsStore.getState().anchorNode(WORK_NODE_ID, {
+      origin: "history",
+      pushHistory: false,
+    });
+    let state = useAnalectsStore.getState();
+    expect(state.anchorId).toBe(WORK_NODE_ID);
+    expect(state.history).toEqual(["per-a"]);
+    expect(state.extendedExploration).toBe(false);
+    expect(state.bottomPane).toBe("relations");
+
+    useAnalectsStore.getState().clearHistory();
+    state = useAnalectsStore.getState();
+    expect(state.history).toEqual([]);
+    expect(state.anchorId).toBe(WORK_NODE_ID);
   });
 
   it("边点击锚定源节点并激活目标章句", () => {

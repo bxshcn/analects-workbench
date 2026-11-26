@@ -42,7 +42,7 @@ export function prefersReducedMotion(): boolean {
 }
 
 /**
- * 在几何切换时对数值做平滑插值。节点集合不变时（如对数弧长开关），
+ * 在几何切换时对数值做平滑插值。节点集合不变时（如关系切换），
  * 逐项补间；集合变化时（如筛选关系）直接切换，避免错位。
  */
 export function useTweenedAngles<T extends { key: string; values: number[] }>(

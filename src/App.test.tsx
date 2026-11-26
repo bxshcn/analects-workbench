@@ -142,12 +142,11 @@ describe("App smoke", () => {
     fireEvent.click(
       await screen.findByRole("button", { name: /^甲，人物/ }),
     );
-    expect(
-      await screen.findByText("已锚定 甲 · 按 j 查看索引详情"),
-    ).toBeTruthy();
+    expect(screen.queryByText(/已锚定/)).toBeNull();
     expect(await screen.findByText("概要释义")).toBeTruthy();
     expect(await screen.findByText("甲之训")).toBeTruthy();
-    expect(screen.getByLabelText("关系快捷跳转")).toBeTruthy();
+    fireEvent.click(screen.getByRole("tab", { name: "索引" }));
+    expect(await screen.findByLabelText("关系快捷跳转")).toBeTruthy();
 
     await waitFor(() => {
       expect(window.location.search).toContain("node=per-a");
@@ -157,8 +156,6 @@ describe("App smoke", () => {
     fireEvent.click(queryButtons[0]);
     expect(await screen.findByText("甲 · 赞美 · 乙")).toBeTruthy();
     expect((await screen.findAllByText("[学而·1.1]")).length).toBeGreaterThan(0);
-
-    fireEvent.click(await screen.findByRole("button", { name: "展开注疏" }));
     expect(await screen.findAllByText("甲之训")).not.toHaveLength(0);
 
     await waitFor(() => {
@@ -166,5 +163,40 @@ describe("App smoke", () => {
       expect(window.location.search).toContain("rel=PRAISES");
       expect(window.location.search).toContain("dir=out");
     });
+  });
+
+  it("节点 Tooltip 展示名称、别名、释义与详情入口", async () => {
+    render(<App />);
+    const nodeButton = await screen.findByRole("button", {
+      name: /^甲，人物/,
+    });
+    fireEvent.mouseEnter(nodeButton);
+
+    expect(await screen.findByText("详情")).toBeTruthy();
+    expect(screen.queryByText("原始权重")).toBeNull();
+    expect(screen.queryByText(/^人物$/)).toBeNull();
+    expect(screen.getByText("甲之训")).toBeTruthy();
+
+    fireEvent.click(screen.getByText("详情"));
+    await waitFor(() => {
+      expect(window.location.search).toContain("node=per-a");
+    });
+    expect(await screen.findByText("概要释义")).toBeTruthy();
+  });
+
+  it("边 Tooltip 以三元组为主行，并可跳转关联章句", async () => {
+    render(<App />);
+    const edgePath = await screen.findByRole("button", {
+      name: /甲 赞美 乙/,
+    });
+    fireEvent.mouseEnter(edgePath);
+
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog.textContent).toContain("甲 · 赞美 · 乙");
+    expect(dialog.textContent).toContain("关联章句");
+    expect(dialog.textContent).not.toContain("两端原始权重");
+
+    fireEvent.click(screen.getByText("关联章句"));
+    expect(await screen.findByText("甲 · 赞美 · 乙")).toBeTruthy();
   });
 });

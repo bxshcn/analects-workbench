@@ -1,5 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import App from "./App";
@@ -66,5 +72,41 @@ describe("App real data", () => {
     expect(personSvg).toBeTruthy();
     expect(personSvg?.querySelectorAll("path").length).toBeGreaterThan(100);
     expect(personSvg?.querySelectorAll("text").length).toBeGreaterThan(20);
+  });
+
+  it("桌面端同时展示节点档案与关系索引", async () => {
+    Object.defineProperty(window, "matchMedia", {
+      writable: true,
+      value: vi.fn().mockImplementation(() => ({
+        matches: true,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      })),
+    });
+    render(<App />);
+    const person = await screen.findByRole("button", {
+      name: /孔子，人物/,
+    });
+    fireEvent.click(person);
+
+    expect(await screen.findByText("概要释义")).toBeTruthy();
+    expect(await screen.findByLabelText("关系快捷跳转")).toBeTruthy();
+  });
+
+  it("固定论语入口可打开按篇分组的全文索引", async () => {
+    render(<App />);
+    const pinned = await screen.findByRole("button", {
+      name: "论语，典籍，固定入口",
+    });
+    fireEvent.click(pinned);
+    expect(
+      await screen.findByRole("heading", { name: /《论语》全文索引/ }),
+    ).toBeTruthy();
+    expect(await screen.findByText(/20 篇 · 512 章/)).toBeTruthy();
+    const chapterNav = screen.getByLabelText("篇目快捷跳转");
+    fireEvent.click(within(chapterNav).getByRole("button", { name: "为政" }));
+    expect(await screen.findByText(/\[为政·2\.1\]/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("tab", { name: "档案" }));
+    expect(await screen.findByText("全文典籍")).toBeTruthy();
   });
 });

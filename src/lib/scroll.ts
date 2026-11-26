@@ -1,0 +1,63 @@
+import { prefersReducedMotion } from "../hooks/useElementSize";
+
+/**
+ * 将左侧详细信息栏滚动到指定区块。
+ * 桌面端使用独立滚动容器，移动端回退到页面滚动。
+ */
+export function scrollDetailTo(id: string): void {
+  if (typeof document === "undefined") return;
+  const behavior: ScrollBehavior = prefersReducedMotion() ? "auto" : "smooth";
+  let attempts = 0;
+
+  const run = () => {
+    const target = document.getElementById(id);
+    if (!target) {
+      // 移动端切换页签后目标可能尚未挂载；等待后续帧。
+      if (attempts < 4) {
+        attempts += 1;
+        window.requestAnimationFrame(run);
+      }
+      return;
+    }
+
+    const container = document.getElementById("index-detail-scroll");
+    if (container && container.contains(target)) {
+      const containerRect = container.getBoundingClientRect();
+      const targetRect = target.getBoundingClientRect();
+      const top =
+        targetRect.top - containerRect.top + container.scrollTop - 8;
+      container.scrollTo({ top: Math.max(0, top), behavior });
+      return;
+    }
+
+    target.scrollIntoView({ behavior, block: "start" });
+  };
+
+  // 等待 React 提交页签切换与详情模式布局。
+  window.requestAnimationFrame(() => window.requestAnimationFrame(run));
+}
+
+/**
+ * 右侧索引的最后一个分组/章通常没有足够的后续内容，无法滚到吸顶控件下方。
+ * 返回需要追加的底部余量；渲染为不可见 runway 后再执行跳转。
+ */
+export function indexScrollRunway(id: string): number {
+  if (typeof document === "undefined") return 0;
+  const target = document.getElementById(id);
+  if (!target) return 0;
+
+  const aside = document.getElementById("index-index-scroll");
+  const container = aside ?? document.scrollingElement;
+  if (!container) return 0;
+
+  const containerRect = container.getBoundingClientRect();
+  const targetRect = target.getBoundingClientRect();
+  const targetTop =
+    targetRect.top - containerRect.top + container.scrollTop;
+  const scrollMarginTop =
+    Number.parseFloat(window.getComputedStyle(target).scrollMarginTop) || 0;
+  const visibleHeight = Math.max(0, container.clientHeight - scrollMarginTop);
+  const remaining = container.scrollHeight - targetTop;
+
+  return Math.max(0, Math.ceil(visibleHeight - remaining));
+}

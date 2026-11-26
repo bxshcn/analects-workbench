@@ -9,7 +9,7 @@ npm install
 npm run dev             # 本地开发；首次会自动生成 public/data
 npm run build           # 生产构建；prebuild 会按需重建数据包
 npm test                # 单元测试与 DOM 冒烟测试；pretest 会按需重建数据包
-npm run data:check      # 仅当 src/data 变化时重建，并执行 R01 到 R24 校验
+npm run data:check      # 仅当 src/data 变化时重建，并执行 R01 到 R25 校验
 npm run data:force      # 强制重建 public/data 与 scripts/output
 npm run data:rules      # 查看全部数据校验规则说明
 npm run deploy          # 构建并部署到 Cloudflare Workers
@@ -26,7 +26,7 @@ docs/                  需求与验收清单
 wrangler.jsonc         Cloudflare Workers 静态资源配置
 src/data/              数据源（运行时只读），禁止直接 import
 public/data/           浏览器实际 fetch 的五个数据包（生成物，不入库）
-public/og-preview.jpg  1200×630 社交预览图（当前为占位图）
+public/og-preview-v2.jpg  1200×630 社交预览图（当前为占位图）
 scripts/               数据构建、按需重建与校验脚本
 scripts/output/        构建报告与数据快照（生成物，不入库）
 src/components/        图表、索引区与通用 UI
@@ -39,18 +39,23 @@ src/types/             数据契约类型
 ## 技术要点
 
 - D3 v7 的 `d3-chord` ribbon 与 `d3-shape` arc 驱动几何，React 负责 SVG DOM。
-- Tab1 使用自定义有向弦图几何：源端贴外圈，目标端内缩 6px，支持 `log1p` 弧长与平滑补间；关系为互斥单选，人物使用稳定独立颜色。
-- 底部索引左右两栏独立滚动；右侧按关系与方向分组，主动、被动、对立、共现依次排列，并提供吸顶快捷跳转。
+- Tab1 使用自定义有向弦图几何：源端贴外圈，目标端内缩 6px，支持 `log1p` 弧长与平滑补间；关系为互斥单选，人物使用稳定独立颜色。对数弧长由 `TAB1_LOG_ARC` 常量控制，界面不显示开关。
+- 弦图支持滚轮/双指缩放与拖拽平移，不在界面放置缩放按钮；筛选框按窗口尺寸缩放，最小宽度 132px，背景 alpha 0.42。
+- 底部索引桌面端左右两栏独立滚动；1024px 以下改为单栏页签。右侧按关系与方向分组，主动、被动、对立、共现依次排列，并提供吸顶快捷跳转。
 - 每个关系分组默认 15 项并可分批展开；当查原文结果不在视窗内时显示可点击的底部色带提示。
 - 章句原文与四类注疏字段均按 Markdown 解析渲染，原文中的关系双方关键词高亮保持不变。
 - 底部索引保留胶囊双热区、章句卡片与最长匹配高亮；每个关系分组与出处列表均分批渲染。
-- URL 只同步锚点、目标、关系与方向，不写入历史、筛选或对数开关。
+- 历史栏固定“论语 · 典籍”入口；`work-lunyu` 的 `source_refs` 覆盖全部章句，全文索引按篇分组。
+- Tooltip 可交互：节点显示名称、别名、释义摘要与“详情”；边显示 `<源> · <关系> · <目标>` 与“关联章句”。与指针间距 4px，并用短延迟抑制移动过程中的误切换。
+- 桌面左栏在关系/章句语境下进入详情模式，隐藏节点档案并直接显示章句考据；右侧索引跳转使用动态底部余量，保证目标贴到吸顶区域下方。
+- 全文索引篇目跳转时展开对应章；左侧单条出处默认展开注疏。
+- URL 只同步锚点、目标、关系与方向，不写入历史、筛选或对数常量。
 
 ## 数据与验收
 
 - 数据源（运行时只读）：`src/data/{nodes,edges,verses}.json`。
 - 构建产物（不入库）：`public/data/{core-graph,node-details,co-edges,verses,meta}.json` 与 `scripts/output/`。
-- `scripts/ensure-data.mjs` 以 `meta.source.*Sha256` 判断是否需要重建；`npm run data:check` 负责按需重建并执行 R01 到 R24 全量校验。
+- `scripts/ensure-data.mjs` 以 `meta.source.*Sha256` 判断是否需要重建；`npm run data:check` 负责按需重建并执行 R01 到 R25 全量校验。
 - CI 见 `.github/workflows/ci.yml`：`npm ci` 后依次执行 `data:check`、`npm test`、`npm run build`。
 - 数据统计不硬编码，统一查看 `scripts/output/data-snapshot.md` 与 `scripts/output/data-snapshot.json`。
 - 验收清单见 `docs/acceptance.md`。
@@ -58,6 +63,12 @@ src/types/             数据契约类型
 ## 部署
 
 线上地址：<https://analects.bxshcn.workers.dev>
+
+构建时通过 `VITE_SITE_URL` 注入 OG/Twitter 的绝对地址；未设置时回退到当前 workers.dev 域名。自定义域名部署示例：
+
+```bash
+VITE_SITE_URL=https://your-domain.example npm run build
+```
 
 - `npm run deploy`：构建并部署到 Cloudflare Workers。
 - `npm run deploy:dry-run`：构建并校验 Worker 配置，不上传。
@@ -67,8 +78,8 @@ src/types/             数据契约类型
 
 ## 待确认事项
 
-`public/og-preview.jpg` 为 1200×630 占位图，正式发布前需替换为正式视觉稿。
+`public/og-preview-v2.jpg` 为 1200×630 占位图，正式发布前需替换为正式视觉稿。
 
 ## 无障碍与响应式
 
-支持 SVG 键盘焦点、Enter 触发、Esc 清除锁定、j 与 k 快速跳转、`prefers-reduced-motion`、移动端 100dvh 与 768/1024 断点布局。
+支持 SVG 键盘焦点、Enter 触发、Esc 清除锁定、j 与 k 快速跳转、`prefers-reduced-motion`、移动端 `100svh` 与 1024px 断点布局。

@@ -16,6 +16,7 @@ const NODE_TYPES = new Set([
   "office",
   "polity",
   "role",
+  "work",
 ]);
 
 const VISUAL_TYPES = new Set(["person", "virtue", "vice", "persona"]);
@@ -74,7 +75,8 @@ const RULES = [
   {
     id: "R05",
     title: "节点类型",
-    description: "节点 type 必须是 8 类之一：person、virtue、vice、persona、institution、office、polity、role。",
+    description:
+      "节点 type 必须是 9 类之一：person、virtue、vice、persona、institution、office、polity、role、work。",
   },
   {
     id: "R06",
@@ -124,7 +126,8 @@ const RULES = [
   {
     id: "R14",
     title: "无孤儿节点",
-    description: "每个节点必须至少被一条边引用；只存在于 nodes.json 而不出现在任何边中的节点视为孤儿。",
+    description:
+      "每个实体节点必须至少被一条边引用；只存在于 nodes.json 而不出现在任何边中的实体节点视为孤儿。work 典籍根节点是语料入口，不参与强语义/共现边，豁免本条。",
   },
   {
     id: "R15",
@@ -159,7 +162,7 @@ const RULES = [
     id: "R20",
     title: "计数由数据派生",
     description:
-      "meta.counts 必须等于根据源数据与生成包实际计算出的数量：nodes、edges、strongEdges、coOccurrenceEdges、verses、coreGraphNodes、coreNodes、extendedNodes。",
+      "meta.counts 必须等于根据源数据与生成包实际计算出的数量：nodes、edges、strongEdges、coOccurrenceEdges、verses、coreGraphNodes、coreNodes、extendedNodes、workNodes。",
   },
   {
     id: "R21",
@@ -181,6 +184,12 @@ const RULES = [
     id: "R24",
     title: "派生权重一致",
     description: "所有生成边的 weight 必须等于 share_refs.length 且大于 0；校验不依赖任何固定总数。",
+  },
+  {
+    id: "R25",
+    title: "典籍根节点",
+    description:
+      "必须恰好存在一个 work 类型节点 work-lunyu；其 source_refs 必须覆盖全部章句且无重复；不得进入任何边。",
   },
 ];
 
@@ -410,7 +419,23 @@ function validateSource() {
   }
 
   for (const node of nodes) {
+    if (node.type === "work") continue;
     check(used.has(node.id), "R14", `孤儿节点: ${node.id}`);
+  }
+
+  const workNodes = nodes.filter((node) => node.type === "work");
+  check(workNodes.length === 1, "R25", `work 节点应恰好一个，实际 ${workNodes.length}`);
+  const work = workNodes.find((node) => node.id === "work-lunyu");
+  check(!!work, "R25", "缺少 work-lunyu 典籍根节点");
+  if (work) {
+    const refs = new Set(work.source_refs);
+    check(refs.size === verseCodes.size, "R25", "work-lunyu 的 source_refs 数量与章句总数不一致");
+    check(
+      [...verseCodes].every((code) => refs.has(code)),
+      "R25",
+      "work-lunyu 的 source_refs 必须覆盖全部章句",
+    );
+    check(!used.has(work.id), "R25", "work-lunyu 不得进入边集");
   }
 
   return { nodes, edges, verses, verseCodes, nodeIds, nodeTypes, nodeById, edgeKeys, used };
@@ -720,7 +745,10 @@ function validatePackages(source) {
     verses: source.verses.length,
     coreGraphNodes: visualIds.size,
     coreNodes: coreNodeIdSet.size,
-    extendedNodes: source.nodes.length - coreNodeIdSet.size,
+    extendedNodes: source.nodes.filter(
+      (node) => node.type !== "work" && !coreNodeIdSet.has(node.id),
+    ).length,
+    workNodes: source.nodes.filter((node) => node.type === "work").length,
   };
 
   check(meta.counts !== null && typeof meta.counts === "object", "R20", "meta.counts 必须是对象");
@@ -820,11 +848,15 @@ function main() {
     `  边 ${source.edges.length}；强语义边 ${strongEdges.length}；共现边 ${coEdges.length}`,
   );
   console.log(
-    `  核心节点 ${coreNodeIds.size}；扩展节点 ${source.nodes.length - coreNodeIds.size}`,
+    `  核心节点 ${coreNodeIds.size}；扩展节点 ${
+      source.nodes.filter(
+        (node) => node.type !== "work" && !coreNodeIds.has(node.id),
+      ).length
+    }；典籍节点 ${source.nodes.filter((node) => node.type === "work").length}`,
   );
   console.log(`  章句 ${source.verses.length}`);
   console.log(`  关系分布 ${JSON.stringify(countBy(source.edges, "relation"))}`);
-  console.log("规则 R01 到 R24；运行 node scripts/validate-data.mjs --rules 查看说明。");
+  console.log("规则 R01 到 R25；运行 node scripts/validate-data.mjs --rules 查看说明。");
 }
 
 main();

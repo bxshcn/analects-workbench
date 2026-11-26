@@ -9,6 +9,7 @@ export const NODE_TYPE_LABEL: Record<NodeType, string> = {
   office: "官职",
   polity: "邦国",
   role: "角色",
+  work: "典籍",
 };
 
 export const NODE_TYPE_ORDER: NodeType[] = [
@@ -20,6 +21,7 @@ export const NODE_TYPE_ORDER: NodeType[] = [
   "office",
   "polity",
   "role",
+  "work",
 ];
 
 export const STRONG_RELATIONS: Relation[] = [
@@ -80,9 +82,33 @@ export const NODE_TYPE_COLOR: Record<NodeType, string> = {
   office: "#7C6F63",
   polity: "#7C6F63",
   role: "#7C6F63",
+  work: "#6B5B4A",
 };
 
 export const PAD_ANGLE = 0.01;
+
+/**
+ * 代码层开关：Tab1 是否使用对数弧长。
+ * 界面不再暴露该开关，保留常量以便后续调整或做 A/B 对比。
+ */
+export const TAB1_LOG_ARC = true;
+
+/** 《论语》典籍根节点。该节点固定在历史栏首项，不进入强语义边。 */
+export const WORK_NODE_ID = "work-lunyu";
+
+export const WORK_NODE_FALLBACK: {
+  id: string;
+  type: NodeType;
+  canonical_name: string;
+  source_refs: string[];
+  alias: string[];
+} = {
+  id: WORK_NODE_ID,
+  type: "work",
+  canonical_name: "论语",
+  source_refs: [],
+  alias: ["《论语》"],
+};
 
 /**
  * 为人物节点生成稳定、彼此可区分的颜色。

@@ -157,7 +157,10 @@ export function buildSnapshot({ nodes, edges, verses, coreEdges, meta }) {
     coreGraph: {
       visualNodes: visualIds.size,
       coreNodes: coreIds.size,
-      extendedNodes: nodes.length - coreIds.size,
+      extendedNodes: nodes.filter(
+        (node) => node.type !== "work" && !coreIds.has(node.id),
+      ).length,
+      workNodes: nodes.filter((node) => node.type === "work").length,
       visualExtendedNodes: visualExtendedIds.size,
       nonVisualNodes: nonVisualIds.size,
       coreNodesByType: countByType(coreIds, nodeById),
@@ -274,6 +277,7 @@ export function renderSnapshotMarkdown(snapshot, packages) {
       ["可视节点", snapshot.counts.coreGraphNodes],
       ["核心节点", snapshot.counts.coreNodes],
       ["扩展节点", snapshot.counts.extendedNodes],
+      ["典籍节点", snapshot.counts.workNodes ?? 0],
       ["边", snapshot.counts.edges],
       ["强语义边", snapshot.counts.strongEdges],
       ["共现边", snapshot.counts.coOccurrenceEdges],

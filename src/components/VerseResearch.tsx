@@ -32,8 +32,16 @@ export function VerseResearch() {
   );
 
   useEffect(() => {
-    setExpanded(new Set());
-  }, [query?.edgeKey, query?.direction, readingCode]);
+    const singleCode =
+      readingCode ??
+      (query?.verseCodes.length === 1 ? query.verseCodes[0] : null);
+    setExpanded(singleCode ? new Set([singleCode]) : new Set());
+  }, [
+    query?.edgeKey,
+    query?.direction,
+    query?.verseCodes.length,
+    readingCode,
+  ]);
 
   const anchor = anchorId ? nodeById.get(anchorId) ?? null : null;
   const target = query ? nodeById.get(query.targetId) ?? null : null;
@@ -95,7 +103,7 @@ export function VerseResearch() {
       className="rounded-lg border border-ink/10 bg-white/60 shadow-paper"
       aria-label="关系章句考据区"
     >
-      <div className="sticky top-0 z-20 rounded-t-lg border-b border-ink/10 bg-paper px-4 py-3 shadow-[0_4px_12px_rgba(43,43,43,0.04)]">
+      <div className="z-20 rounded-t-lg border-b border-ink/10 bg-paper px-4 py-3 shadow-[0_4px_12px_rgba(43,43,43,0.04)] lg:sticky lg:top-0">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="min-w-0">
             {readingCode ? (
