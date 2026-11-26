@@ -13,7 +13,8 @@ import {
   zoomIdentity,
   type ZoomBehavior,
 } from "d3";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, SlidersHorizontal, X } from "lucide-react";
+import { createPortal } from "react-dom";
 import { Checkbox } from "./Checkbox";
 import { ChartTooltip } from "./ChartTooltip";
 import {
@@ -21,6 +22,7 @@ import {
   useElementSize,
   useTweenedAngles,
 } from "../hooks/useElementSize";
+import { useMediaQuery } from "../hooks/useMediaQuery";
 import { useViewportSize } from "../hooks/useViewportSize";
 import { computePersonChord, type PersonArc, type ChordRibbon } from "../lib/chord";
 import { edgeKey } from "../lib/graph";
@@ -822,31 +824,137 @@ export function PersonChordTab() {
 function RelationFilter({ scale, width }: { scale: number; width: number }) {
   const relations = useAnalectsStore((state) => state.tab1Relations);
   const selectRelation = useAnalectsStore((state) => state.selectTab1Relation);
+  const isSmallScreen = useMediaQuery("(max-width: 767px)");
+  const [open, setOpen] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+
+  useEffect(() => {
+    if (!isSmallScreen) setOpen(false);
+  }, [isSmallScreen]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      setOpen(false);
+      triggerRef.current?.focus();
+    };
+    document.addEventListener("keydown", onKeyDown);
+    const frame = window.requestAnimationFrame(() => {
+      const panel = document.getElementById("mobile-relation-filter");
+      const input =
+        panel?.querySelector<HTMLInputElement>(
+          'input[type="radio"]:checked',
+        ) ?? panel?.querySelector<HTMLInputElement>('input[type="radio"]');
+      input?.focus();
+    });
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+      window.cancelAnimationFrame(frame);
+    };
+  }, [open]);
+
+  const options = (
+    <div className="space-y-0.5" role="radiogroup" aria-label="关系筛选">
+      {TAB1_RELATIONS.map((relation) => (
+        <Checkbox
+          key={relation}
+          checked={relations.includes(relation)}
+          onChange={() => {
+            selectRelation(relation);
+            if (isSmallScreen) setOpen(false);
+          }}
+          label={RELATION_ZH[relation]}
+          variant="radio"
+          name="tab1-relation"
+        />
+      ))}
+    </div>
+  );
+
+  if (!isSmallScreen) {
+    return (
+      <div
+        className="filter-card absolute bottom-3 left-3 z-20 rounded-lg text-ink"
+        style={{
+          width,
+          padding: Math.max(8, Math.round(12 * scale)),
+        }}
+        onClick={(event) => event.stopPropagation()}
+        onMouseDown={(event) => event.stopPropagation()}
+      >
+        <p className="mb-2 text-[10px] tracking-[0.22em] text-ink-faint">
+          关系筛选
+        </p>
+        {options}
+      </div>
+    );
+  }
+
+  const active = relations[0] ? RELATION_ZH[relations[0]] : "筛选";
 
   return (
-    <div
-      className="filter-card absolute bottom-3 left-3 z-20 rounded-lg text-ink"
-      style={{
-        width,
-        padding: Math.max(8, Math.round(12 * scale)),
-      }}
-      onClick={(event) => event.stopPropagation()}
-      onMouseDown={(event) => event.stopPropagation()}
-    >
-      <p className="mb-2 text-[10px] tracking-[0.22em] text-ink-faint">关系筛选</p>
-      <div className="space-y-0.5" role="radiogroup" aria-label="关系筛选">
-        {TAB1_RELATIONS.map((relation) => (
-          <Checkbox
-            key={relation}
-            checked={relations.includes(relation)}
-            onChange={() => selectRelation(relation)}
-            label={RELATION_ZH[relation]}
-            variant="radio"
-            name="tab1-relation"
-          />
-        ))}
-      </div>
-    </div>
+    <>
+      <button
+        ref={triggerRef}
+        type="button"
+        aria-expanded={open}
+        aria-controls="mobile-relation-filter"
+        aria-label={`关系筛选：${active}`}
+        title={`关系筛选：${active}`}
+        onClick={(event) => {
+          event.stopPropagation();
+          setOpen((value) => !value);
+        }}
+        onMouseDown={(event) => event.stopPropagation()}
+        className="filter-card absolute bottom-3 left-3 z-20 grid h-11 w-11 place-items-center rounded-lg bg-paper/90 text-ink shadow-paper"
+      >
+        <SlidersHorizontal size={16} strokeWidth={1.5} aria-hidden />
+        <span className="mt-0.5 text-[8px] leading-none text-ink-soft">
+          {active.slice(0, 1)}
+        </span>
+      </button>
+
+      {open && typeof document !== "undefined"
+        ? createPortal(
+            <div className="fixed inset-0 z-40">
+              <button
+                type="button"
+                aria-label="关闭关系筛选"
+                className="absolute inset-0 bg-transparent"
+                onClick={() => setOpen(false)}
+              />
+              <div
+                id="mobile-relation-filter"
+                role="dialog"
+                aria-label="关系筛选"
+                className="filter-card absolute inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-50 rounded-xl p-4 text-ink shadow-float"
+                onClick={(event) => event.stopPropagation()}
+                onMouseDown={(event) => event.stopPropagation()}
+              >
+                <div className="mb-2 flex items-center justify-between">
+                  <p className="text-[10px] tracking-[0.22em] text-ink-faint">
+                    关系筛选
+                  </p>
+                  <button
+                    type="button"
+                    aria-label="关闭关系筛选"
+                    onClick={() => {
+                      setOpen(false);
+                      triggerRef.current?.focus();
+                    }}
+                    className="grid h-8 w-8 place-items-center rounded-full text-ink-faint transition-colors hover:bg-ink/5 hover:text-ink"
+                  >
+                    <X size={15} strokeWidth={1.5} aria-hidden />
+                  </button>
+                </div>
+                {options}
+              </div>
+            </div>,
+            document.body,
+          )
+        : null}
+    </>
   );
 }
 

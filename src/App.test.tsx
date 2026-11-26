@@ -1,5 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import App from "./App";
 import type {
   CoreEdge,
@@ -184,8 +191,36 @@ describe("App smoke", () => {
     expect(await screen.findByText("概要释义")).toBeTruthy();
   });
 
+  it("小屏使用筛选按钮和底部抽屉", async () => {
+    Object.defineProperty(window, "matchMedia", {
+      writable: true,
+      value: vi.fn().mockImplementation((query: string) => ({
+        matches: query.includes("max-width: 767px"),
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      })),
+    });
+    render(<App />);
+
+    const trigger = await screen.findByRole("button", {
+      name: "关系筛选：赞美",
+    });
+    fireEvent.click(trigger);
+
+    const dialog = await screen.findByRole("dialog", { name: "关系筛选" });
+    fireEvent.click(within(dialog).getByLabelText("批评"));
+
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog", { name: "关系筛选" })).toBeNull();
+    });
+    expect(
+      await screen.findByRole("button", { name: "关系筛选：批评" }),
+    ).toBeTruthy();
+  });
+
   it("边 Tooltip 以三元组为主行，并可跳转关联章句", async () => {
     render(<App />);
+    fireEvent.click(await screen.findByLabelText("赞美"));
     const edgePath = await screen.findByRole("button", {
       name: /甲 赞美 乙/,
     });
