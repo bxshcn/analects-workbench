@@ -37,6 +37,7 @@ export function TopTabs() {
         ) : null}
         <span>j 索引</span>
         <span>k 顶部</span>
+        <span>Esc 清除</span>
       </div>
     </header>
   );

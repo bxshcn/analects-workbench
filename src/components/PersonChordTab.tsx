@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useCallback,
   useMemo,
   useRef,
   useState,
@@ -16,17 +17,11 @@ import {
 import { ChevronDown, SlidersHorizontal, X } from "lucide-react";
 import { createPortal } from "react-dom";
 import { Checkbox } from "./Checkbox";
-import { ChartTooltip } from "./ChartTooltip";
-import {
-  prefersReducedMotion,
-  useElementSize,
-  useTweenedAngles,
-} from "../hooks/useElementSize";
-import { useMediaQuery } from "../hooks/useMediaQuery";
-import { useViewportSize } from "../hooks/useViewportSize";
+import { ChartTooltip, type ChartTooltipHandle } from "./ChartTooltip";
+import { useElementSize, useTweenedAngles } from "../hooks/useElementSize";
 import { computePersonChord, type PersonArc, type ChordRibbon } from "../lib/chord";
 import { edgeKey } from "../lib/graph";
-import { scrollDetailTo } from "../lib/scroll";
+import { scrollDetailTo, scrollToIndexPanel } from "../lib/scroll";
 import {
   NODE_TYPE_LABEL,
   RELATION_ZH,
@@ -35,7 +30,7 @@ import {
   personColor,
 } from "../lib/constants";
 import { useAnalectsStore, type FocusState } from "../store/analectsStore";
-import type { CoreEdge, CoreNode } from "../types/data";
+import type { CoreEdge, CoreNode, Relation } from "../types/data";
 
 interface TipState {
   x: number;
@@ -142,11 +137,11 @@ export function PersonChordTab() {
   const [containerRef, size] = useElementSize<HTMLDivElement>();
   const [tip, setTip] = useState<TipState | null>(null);
   const [tipFrozen, setTipFrozen] = useState(false);
+  const tipRef = useRef<ChartTooltipHandle | null>(null);
   const hideTimer = useRef<number | null>(null);
   const switchTimer = useRef<number | null>(null);
   const svgRef = useRef<SVGSVGElement | null>(null);
   const zoomBehavior = useRef<ZoomBehavior<SVGSVGElement, unknown> | null>(null);
-  const viewport = useViewportSize();
   const [viewTransform, setViewTransform] = useState(zoomIdentity);
 
   const geometry = useMemo(
@@ -216,14 +211,6 @@ export function PersonChordTab() {
   const width = size.width || 800;
   const height = size.height || 600;
   const minSide = Math.min(width, height);
-  const filterScale = Math.min(
-    1,
-    Math.max(
-      0.6,
-      Math.min(viewport.width / 1440, viewport.height / 900),
-    ),
-  );
-  const filterWidth = Math.max(132, Math.round(218 * filterScale));
   const margin = Math.min(96, Math.max(52, minSide * 0.16));
   const radius = Math.max(36, minSide / 2 - margin);
   const cx = width / 2;
@@ -288,14 +275,13 @@ export function PersonChordTab() {
     setTip({ x, y, kind, key });
   };
 
-  const setTipFromEvent = (
+  const moveTip = (
     event: ReactMouseEvent,
     kind: "node" | "edge",
     key: string,
   ) => {
-    if (tipFrozen) return;
-    if (tip && tip.key !== key) return;
-    setTip({ x: event.clientX, y: event.clientY, kind, key });
+    if (tipFrozen || !tip || tip.kind !== kind || tip.key !== key) return;
+    tipRef.current?.moveTo(event.clientX, event.clientY);
   };
 
   const switchTipFromEvent = (
@@ -309,7 +295,11 @@ export function PersonChordTab() {
     setTipFrozen(false);
     if (!tip || tip.key === key) {
       setHover(hover);
-      commitTip(event.clientX, event.clientY, kind, key);
+      if (!tip) {
+        commitTip(event.clientX, event.clientY, kind, key);
+      } else {
+        tipRef.current?.moveTo(event.clientX, event.clientY);
+      }
       return;
     }
     const x = event.clientX;
@@ -345,7 +335,7 @@ export function PersonChordTab() {
 
   const handleNodeMove = (event: ReactMouseEvent, node: CoreNode) => {
     if (locked) return;
-    setTipFromEvent(event, "node", node.id);
+    moveTip(event, "node", node.id);
   };
 
   const handleEdgeEnter = (event: ReactMouseEvent, edge: CoreEdge) => {
@@ -368,7 +358,7 @@ export function PersonChordTab() {
 
   const handleEdgeMove = (event: ReactMouseEvent, edge: CoreEdge) => {
     if (locked) return;
-    setTipFromEvent(event, "edge", edgeKey(edge));
+    moveTip(event, "edge", edgeKey(edge));
   };
 
   const handleClickNode = (node: CoreNode) => {
@@ -386,7 +376,7 @@ export function PersonChordTab() {
     });
     setBottomPane("profile");
     setTip(null);
-    scrollToIndex();
+    scrollToIndexPanel();
     window.requestAnimationFrame(() => scrollDetailTo("node-profile"));
   };
 
@@ -397,8 +387,7 @@ export function PersonChordTab() {
     anchorEdge(edge, { origin: "canvas" });
     setBottomPane("verses");
     setTip(null);
-    scrollToIndex();
-    window.requestAnimationFrame(() => scrollDetailTo("verse-research"));
+    scrollToIndexPanel();
   };
 
   const clearBlank = () => {
@@ -409,13 +398,6 @@ export function PersonChordTab() {
     setTip(null);
   };
 
-  const scrollToIndex = () => {
-    document.getElementById("index-panel")?.scrollIntoView({
-      behavior: prefersReducedMotion() ? "auto" : "smooth",
-      block: "start",
-    });
-  };
-
   const openNodeDetail = (nodeId: string) => {
     clearHideTimer();
     clearSwitchTimer();
@@ -423,7 +405,7 @@ export function PersonChordTab() {
     anchorNode(nodeId, { origin: "canvas", toast: false });
     setBottomPane("profile");
     setTip(null);
-    scrollToIndex();
+    scrollToIndexPanel();
     window.requestAnimationFrame(() => scrollDetailTo("node-profile"));
   };
 
@@ -434,8 +416,7 @@ export function PersonChordTab() {
     anchorEdge(edge, { origin: "canvas" });
     setBottomPane("verses");
     setTip(null);
-    scrollToIndex();
-    window.requestAnimationFrame(() => scrollDetailTo("verse-research"));
+    scrollToIndexPanel();
   };
 
   const tipNode = tip?.kind === "node" ? personById.get(tip.key) : undefined;
@@ -735,13 +716,13 @@ export function PersonChordTab() {
         </p>
       </div>
 
-      <RelationFilter scale={filterScale} width={filterWidth} />
+      <RelationFilter />
 
       <button
         type="button"
         onClick={(event) => {
           event.stopPropagation();
-          scrollToIndex();
+          scrollToIndexPanel();
         }}
         aria-label="查看底部索引"
         title="查看底部索引"
@@ -754,6 +735,7 @@ export function PersonChordTab() {
       {tip && tipNode ? (
         <ChartTooltip
           key={`node-${tip.key}`}
+          ref={tipRef}
           x={tip.x}
           y={tip.y}
           onEnter={handleTipEnter}
@@ -788,6 +770,7 @@ export function PersonChordTab() {
       {tip && tipEdge ? (
         <ChartTooltip
           key={`edge-${tip.key}`}
+          ref={tipRef}
           x={tip.x}
           y={tip.y}
           onEnter={handleTipEnter}
@@ -821,49 +804,60 @@ export function PersonChordTab() {
   );
 }
 
-function RelationFilter({ scale, width }: { scale: number; width: number }) {
+function RelationFilter() {
   const relations = useAnalectsStore((state) => state.tab1Relations);
   const selectRelation = useAnalectsStore((state) => state.selectTab1Relation);
-  const isSmallScreen = useMediaQuery("(max-width: 767px)");
   const [open, setOpen] = useState(false);
+  const [draft, setDraft] = useState<Relation | null>(null);
+  const initialRef = useRef<Relation | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
 
+  const openFilter = () => {
+    initialRef.current = relations[0] ?? null;
+    setDraft(relations[0] ?? null);
+    setOpen(true);
+  };
+
+  const closeFilter = useCallback(() => {
+    if (draft && draft !== initialRef.current) {
+      selectRelation(draft);
+    }
+    setOpen(false);
+    setDraft(null);
+    triggerRef.current?.focus();
+  }, [draft, selectRelation]);
+
   useEffect(() => {
-    if (!isSmallScreen) setOpen(false);
-  }, [isSmallScreen]);
+    if (!open) return;
+    const frame = window.requestAnimationFrame(() => {
+      const panel = document.getElementById("relation-filter");
+      const input =
+        panel?.querySelector<HTMLInputElement>('input[type="radio"]:checked') ??
+        panel?.querySelector<HTMLInputElement>('input[type="radio"]');
+      input?.focus({ preventScroll: true });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
-      setOpen(false);
-      triggerRef.current?.focus();
+      event.preventDefault();
+      event.stopPropagation();
+      closeFilter();
     };
     document.addEventListener("keydown", onKeyDown);
-    const frame = window.requestAnimationFrame(() => {
-      const panel = document.getElementById("mobile-relation-filter");
-      const input =
-        panel?.querySelector<HTMLInputElement>(
-          'input[type="radio"]:checked',
-        ) ?? panel?.querySelector<HTMLInputElement>('input[type="radio"]');
-      input?.focus();
-    });
-    return () => {
-      document.removeEventListener("keydown", onKeyDown);
-      window.cancelAnimationFrame(frame);
-    };
-  }, [open]);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [open, closeFilter]);
 
   const options = (
     <div className="space-y-0.5" role="radiogroup" aria-label="关系筛选">
       {TAB1_RELATIONS.map((relation) => (
         <Checkbox
           key={relation}
-          checked={relations.includes(relation)}
-          onChange={() => {
-            selectRelation(relation);
-            if (isSmallScreen) setOpen(false);
-          }}
+          checked={draft === relation}
+          onChange={() => setDraft(relation)}
           label={RELATION_ZH[relation]}
           variant="radio"
           name="tab1-relation"
@@ -872,26 +866,8 @@ function RelationFilter({ scale, width }: { scale: number; width: number }) {
     </div>
   );
 
-  if (!isSmallScreen) {
-    return (
-      <div
-        className="filter-card absolute bottom-3 left-3 z-20 rounded-lg text-ink"
-        style={{
-          width,
-          padding: Math.max(8, Math.round(12 * scale)),
-        }}
-        onClick={(event) => event.stopPropagation()}
-        onMouseDown={(event) => event.stopPropagation()}
-      >
-        <p className="mb-2 text-[10px] tracking-[0.22em] text-ink-faint">
-          关系筛选
-        </p>
-        {options}
-      </div>
-    );
-  }
-
-  const active = relations[0] ? RELATION_ZH[relations[0]] : "筛选";
+  const activeRelation = draft ?? relations[0] ?? null;
+  const active = activeRelation ? RELATION_ZH[activeRelation] : "筛选";
 
   return (
     <>
@@ -899,12 +875,14 @@ function RelationFilter({ scale, width }: { scale: number; width: number }) {
         ref={triggerRef}
         type="button"
         aria-expanded={open}
-        aria-controls="mobile-relation-filter"
+        aria-controls="relation-filter"
+        aria-haspopup="dialog"
         aria-label={`关系筛选：${active}`}
         title={`关系筛选：${active}`}
         onClick={(event) => {
           event.stopPropagation();
-          setOpen((value) => !value);
+          if (open) closeFilter();
+          else openFilter();
         }}
         onMouseDown={(event) => event.stopPropagation()}
         className="filter-card absolute bottom-3 left-3 z-20 grid h-11 w-11 place-items-center rounded-lg bg-paper/90 text-ink shadow-paper"
@@ -922,13 +900,15 @@ function RelationFilter({ scale, width }: { scale: number; width: number }) {
                 type="button"
                 aria-label="关闭关系筛选"
                 className="absolute inset-0 bg-transparent"
-                onClick={() => setOpen(false)}
+                onClick={closeFilter}
               />
               <div
-                id="mobile-relation-filter"
+                id="relation-filter"
                 role="dialog"
+                aria-modal="true"
+                aria-keyshortcuts="Escape"
                 aria-label="关系筛选"
-                className="filter-card absolute inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-50 rounded-xl p-4 text-ink shadow-float"
+                className="filter-card absolute inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-50 max-h-[70vh] overflow-y-auto rounded-xl p-4 text-ink shadow-float md:left-3 md:right-auto md:w-72"
                 onClick={(event) => event.stopPropagation()}
                 onMouseDown={(event) => event.stopPropagation()}
               >
@@ -939,10 +919,9 @@ function RelationFilter({ scale, width }: { scale: number; width: number }) {
                   <button
                     type="button"
                     aria-label="关闭关系筛选"
-                    onClick={() => {
-                      setOpen(false);
-                      triggerRef.current?.focus();
-                    }}
+                    aria-keyshortcuts="Escape"
+                    title="关闭关系筛选（Esc）"
+                    onClick={closeFilter}
                     className="grid h-8 w-8 place-items-center rounded-full text-ink-faint transition-colors hover:bg-ink/5 hover:text-ink"
                   >
                     <X size={15} strokeWidth={1.5} aria-hidden />

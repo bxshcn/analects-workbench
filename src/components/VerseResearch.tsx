@@ -1,9 +1,11 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { BookOpen, ChevronsUp, Loader2, RefreshCw } from "lucide-react";
 import { VerseCard } from "./VerseCard";
 import { useAnalectsStore } from "../store/analectsStore";
 import { formatTriple, sortVerses } from "../lib/graph";
 import { buildHighlightKeywords } from "../lib/highlight";
+import { scrollDetailTo } from "../lib/scroll";
+import { prefersReducedMotion } from "../hooks/useElementSize";
 import type { CoreNode } from "../types/data";
 
 export function VerseResearch() {
@@ -13,9 +15,10 @@ export function VerseResearch() {
   const verseState = useAnalectsStore((state) => state.data.verses);
   const query = useAnalectsStore((state) => state.query);
   const readingCode = useAnalectsStore((state) => state.readingCode);
-  const setReadingCode = useAnalectsStore((state) => state.setReadingCode);
   const retryBackground = useAnalectsStore((state) => state.retryBackground);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  const headerRef = useRef<HTMLDivElement | null>(null);
+  const contentRef = useRef<HTMLDivElement | null>(null);
 
   const nodeById = useMemo(() => {
     const map = new Map<string, CoreNode>();
@@ -77,6 +80,51 @@ export function VerseResearch() {
         )
       : null;
 
+  const scrollVerseIntoView = () => {
+    const desktop = Boolean(document.getElementById("index-detail-scroll"));
+    if (!desktop && activeVerses.length === 1) {
+      let attempts = 0;
+      const run = () => {
+        const content = contentRef.current;
+        if (!content) {
+          if (attempts < 4) {
+            attempts += 1;
+            window.requestAnimationFrame(run);
+          }
+          return;
+        }
+        const panel = document.getElementById("index-panel");
+        const history =
+          panel?.firstElementChild instanceof HTMLElement
+            ? panel.firstElementChild.getBoundingClientRect().height
+            : 0;
+        const tabs =
+          document
+            .querySelector<HTMLElement>(
+              '#index-panel nav[aria-label="底部索引分区"]',
+            )
+            ?.getBoundingClientRect().height ?? 0;
+        const header = headerRef.current?.getBoundingClientRect().height ?? 0;
+        content.style.scrollMarginTop = `${Math.round(history + tabs + header + 8)}px`;
+        content.scrollIntoView({
+          behavior: prefersReducedMotion() ? "auto" : "smooth",
+          block: "start",
+        });
+      };
+      window.requestAnimationFrame(() => window.requestAnimationFrame(run));
+      return;
+    }
+    scrollDetailTo("verse-research");
+  };
+
+  useEffect(() => {
+    if (!query && !readingCode) return;
+    if (activeVerses.length === 0) return;
+    const frame = window.requestAnimationFrame(scrollVerseIntoView);
+    return () => window.cancelAnimationFrame(frame);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeVerses.length, query, readingCode]);
+
   if (!query && !readingCode) {
     return (
       <section
@@ -103,7 +151,10 @@ export function VerseResearch() {
       className="rounded-lg border border-ink/10 bg-white/60 shadow-paper"
       aria-label="关系章句考据区"
     >
-      <div className="z-20 rounded-t-lg border-b border-ink/10 bg-paper px-4 py-3 shadow-[0_4px_12px_rgba(43,43,43,0.04)] lg:sticky lg:top-0">
+      <div
+        ref={headerRef}
+        className="sticky top-[calc(var(--history-h,3.5rem)+var(--mobile-tabs-h,3.25rem))] z-20 rounded-t-lg border-b border-ink/10 bg-paper px-4 py-3 shadow-[0_4px_12px_rgba(43,43,43,0.04)] lg:top-0"
+      >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="min-w-0">
             {readingCode ? (
@@ -141,15 +192,6 @@ export function VerseResearch() {
                 折叠全部注疏
               </button>
             ) : null}
-            {readingCode && query ? (
-              <button
-                type="button"
-                onClick={() => setReadingCode(null)}
-                className="min-h-[32px] text-[11px] text-ink-faint hover:text-vermilion max-sm:min-h-[44px]"
-              >
-                返回关系语境
-              </button>
-            ) : null}
           </div>
         </div>
       </div>
@@ -183,7 +225,12 @@ export function VerseResearch() {
         ) : activeVerses.length === 0 ? (
           <p className="py-8 text-center text-xs text-ink-faint">暂无关联章句</p>
         ) : (
-          <div className="space-y-4">
+          <div
+            id="verse-research-content"
+            ref={contentRef}
+            className="space-y-4"
+            style={{ overflowAnchor: "none" }}
+          >
             {activeVerses.map((verse) => {
               const keywordNodes = readingCode
                 ? anchor

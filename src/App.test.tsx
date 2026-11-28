@@ -8,6 +8,7 @@ import {
   within,
 } from "@testing-library/react";
 import App from "./App";
+import { useAnalectsStore } from "./store/analectsStore";
 import type {
   CoreEdge,
   CoreGraphPackage,
@@ -91,6 +92,9 @@ function jsonResponse(data: unknown): Response {
 }
 
 describe("App smoke", () => {
+  let scrollTo: ReturnType<typeof vi.fn>;
+  let scrolledElement: Element | null;
+
   beforeEach(() => {
     vi.stubGlobal(
       "fetch",
@@ -119,7 +123,16 @@ describe("App smoke", () => {
         removeEventListener: () => {},
       })),
     });
-    Element.prototype.scrollIntoView = vi.fn();
+    Element.prototype.scrollIntoView = vi.fn(function (
+      this: Element,
+    ) {
+      scrolledElement = this;
+    }) as unknown as typeof Element.prototype.scrollIntoView;
+    scrolledElement = null;
+    Element.prototype.scrollTo = vi.fn() as unknown as typeof Element.prototype.scrollTo;
+    scrollTo = vi.fn();
+    window.scrollTo = scrollTo as unknown as typeof window.scrollTo;
+    useAnalectsStore.getState().selectTab1Relation("PRAISES");
     window.history.replaceState({}, "", "/");
   });
 
@@ -135,8 +148,14 @@ describe("App smoke", () => {
     expect(await screen.findByText("人物关系有向弦图")).toBeTruthy();
     expect(screen.queryByRole("tab")).toBeNull();
 
-    const praise = screen.getByLabelText("赞美") as HTMLInputElement;
-    const criticize = screen.getByLabelText("批评") as HTMLInputElement;
+    const trigger = await screen.findByRole("button", {
+      name: "关系筛选：赞美",
+    });
+    fireEvent.click(trigger);
+
+    const filter = await screen.findByRole("dialog", { name: "关系筛选" });
+    const praise = within(filter).getByLabelText("赞美") as HTMLInputElement;
+    const criticize = within(filter).getByLabelText("批评") as HTMLInputElement;
     expect(praise.checked).toBe(true);
     expect(criticize.checked).toBe(false);
     fireEvent.click(criticize);
@@ -145,6 +164,13 @@ describe("App smoke", () => {
     fireEvent.click(praise);
     expect(praise.checked).toBe(true);
     expect(criticize.checked).toBe(false);
+    fireEvent.click(screen.getAllByLabelText("关闭关系筛选")[0]);
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog", { name: "关系筛选" })).toBeNull();
+    });
+    expect(
+      await screen.findByRole("button", { name: /甲 赞美 乙/ }),
+    ).toBeTruthy();
 
     fireEvent.click(
       await screen.findByRole("button", { name: /^甲，人物/ }),
@@ -164,6 +190,13 @@ describe("App smoke", () => {
     expect(await screen.findByText("甲 · 赞美 · 乙")).toBeTruthy();
     expect((await screen.findAllByText("[学而·1.1]")).length).toBeGreaterThan(0);
     expect(await screen.findAllByText("甲之训")).not.toHaveLength(0);
+    expect(screen.queryByText("返回档案")).toBeNull();
+    expect(screen.queryByText("返回关系语境")).toBeNull();
+    await waitFor(() => {
+      expect(scrolledElement).toBe(
+        document.getElementById("verse-research-content"),
+      );
+    });
 
     await waitFor(() => {
       expect(window.location.search).toContain("target=per-b");
@@ -191,7 +224,7 @@ describe("App smoke", () => {
     expect(await screen.findByText("概要释义")).toBeTruthy();
   });
 
-  it("小屏使用筛选按钮和底部抽屉", async () => {
+  it("筛选按钮与底部抽屉：点击打开、焦点落选中项、选择后保持打开、关闭提交", async () => {
     Object.defineProperty(window, "matchMedia", {
       writable: true,
       value: vi.fn().mockImplementation((query: string) => ({
@@ -208,19 +241,86 @@ describe("App smoke", () => {
     fireEvent.click(trigger);
 
     const dialog = await screen.findByRole("dialog", { name: "关系筛选" });
-    fireEvent.click(within(dialog).getByLabelText("批评"));
+    const praise = within(dialog).getByLabelText("赞美");
+    await waitFor(() => expect(document.activeElement).toBe(praise));
 
+    fireEvent.click(within(dialog).getByLabelText("批评"));
+    expect(
+      (within(dialog).getByLabelText("批评") as HTMLInputElement).checked,
+    ).toBe(true);
+    expect(screen.getByRole("dialog", { name: "关系筛选" })).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "关系筛选：批评" }),
+    ).toBeTruthy();
+    expect(screen.getByRole("button", { name: /甲 赞美 乙/ })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /乙 批评 甲/ })).toBeNull();
+
+    fireEvent.click(screen.getAllByLabelText("关闭关系筛选")[0]);
     await waitFor(() => {
       expect(screen.queryByRole("dialog", { name: "关系筛选" })).toBeNull();
     });
     expect(
       await screen.findByRole("button", { name: "关系筛选：批评" }),
     ).toBeTruthy();
+    expect(
+      await screen.findByRole("button", { name: /乙 批评 甲/ }),
+    ).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /甲 赞美 乙/ })).toBeNull();
+  });
+
+  it("筛选改为草稿后回选原选项，关闭抽屉不提交，弦图保持原状", async () => {
+    render(<App />);
+
+    const trigger = await screen.findByRole("button", {
+      name: "关系筛选：赞美",
+    });
+    fireEvent.click(trigger);
+    const dialog = await screen.findByRole("dialog", { name: "关系筛选" });
+
+    fireEvent.click(within(dialog).getByLabelText("批评"));
+    expect(
+      screen.getByRole("button", { name: "关系筛选：批评" }),
+    ).toBeTruthy();
+    expect(screen.getByRole("button", { name: /甲 赞美 乙/ })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /乙 批评 甲/ })).toBeNull();
+
+    fireEvent.click(within(dialog).getByLabelText("赞美"));
+    fireEvent.click(screen.getAllByLabelText("关闭关系筛选")[0]);
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog", { name: "关系筛选" })).toBeNull();
+    });
+
+    expect(
+      screen.getByRole("button", { name: "关系筛选：赞美" }),
+    ).toBeTruthy();
+    expect(screen.getByRole("button", { name: /甲 赞美 乙/ })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /乙 批评 甲/ })).toBeNull();
+  });
+
+  it("筛选抽屉打开时 Esc 只关闭抽屉，不清除画布锁定", async () => {
+    render(<App />);
+
+    const trigger = await screen.findByRole("button", {
+      name: "关系筛选：赞美",
+    });
+    fireEvent.click(trigger);
+    await screen.findByRole("dialog", { name: "关系筛选" });
+    const clearFocus = vi.spyOn(
+      useAnalectsStore.getState(),
+      "clearFocus",
+    );
+
+    fireEvent.keyDown(document, { key: "Escape" });
+
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog", { name: "关系筛选" })).toBeNull();
+    });
+    expect(clearFocus).not.toHaveBeenCalled();
+    await waitFor(() => expect(document.activeElement).toBe(trigger));
   });
 
   it("边 Tooltip 以三元组为主行，并可跳转关联章句", async () => {
     render(<App />);
-    fireEvent.click(await screen.findByLabelText("赞美"));
     const edgePath = await screen.findByRole("button", {
       name: /甲 赞美 乙/,
     });
@@ -233,5 +333,61 @@ describe("App smoke", () => {
 
     fireEvent.click(screen.getByText("关联章句"));
     expect(await screen.findByText("甲 · 赞美 · 乙")).toBeTruthy();
+  });
+
+  it("小屏直接点击单一章句后定位到章句内容起点", async () => {
+    render(<App />);
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: /^甲，人物/ }),
+    );
+    fireEvent.click(screen.getByRole("tab", { name: "索引" }));
+    const sourceGroup = await screen.findByLabelText("典籍出处");
+    fireEvent.click(
+      within(sourceGroup).getByRole("button", { name: "[学而·1.1]" }),
+    );
+
+    await waitFor(() => {
+      expect(scrolledElement).toBe(
+        document.getElementById("verse-research-content"),
+      );
+    });
+    expect(screen.queryByText("返回关系语境")).toBeNull();
+  });
+
+  it("桌面详情态隐藏档案、无返回按钮，并提供图谱入口", async () => {
+    Object.defineProperty(window, "matchMedia", {
+      writable: true,
+      value: vi.fn().mockImplementation(() => ({
+        matches: true,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      })),
+    });
+    render(<App />);
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: /^甲，人物/ }),
+    );
+    expect(await screen.findByText("概要释义")).toBeTruthy();
+
+    const queryButton = (await screen.findAllByLabelText("查原文：乙"))[0];
+    fireEvent.click(queryButton);
+    expect(await screen.findByText("甲 · 赞美 · 乙")).toBeTruthy();
+    expect(screen.queryByText("概要释义")).toBeNull();
+    expect(screen.queryByText("返回档案")).toBeNull();
+    expect(screen.queryByText("返回关系语境")).toBeNull();
+
+    const sourceGroup = screen.getByLabelText("典籍出处");
+    fireEvent.click(
+      within(sourceGroup).getByRole("button", { name: "[学而·1.1]" }),
+    );
+    expect((await screen.findAllByText("典籍出处")).length).toBeGreaterThan(0);
+    expect(screen.queryByText("返回关系语境")).toBeNull();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "查看顶部图谱" }),
+    );
+    expect(scrollTo).toHaveBeenCalled();
   });
 });

@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { ArrowLeft, BookOpen } from "lucide-react";
+import { BookOpen } from "lucide-react";
 import { HistoryBar } from "./HistoryBar";
 import { NodeProfile } from "./NodeProfile";
 import { RelationIndex } from "./RelationIndex";
@@ -22,8 +22,6 @@ export function BottomPanel() {
   const setBottomPane = useAnalectsStore((state) => state.setBottomPane);
   const query = useAnalectsStore((state) => state.query);
   const readingCode = useAnalectsStore((state) => state.readingCode);
-  const clearQuery = useAnalectsStore((state) => state.clearQuery);
-  const setReadingCode = useAnalectsStore((state) => state.setReadingCode);
   const isDesktop = useMediaQuery("(min-width: 1024px)");
   const isWork = anchorId === WORK_NODE_ID;
   const detailFocus = Boolean(query || readingCode);
@@ -74,23 +72,7 @@ export function BottomPanel() {
               className="no-scrollbar min-h-0 min-w-0 overflow-y-auto overscroll-contain pr-8"
             >
               <div className="space-y-6">
-                {detailFocus ? (
-                  <div className="flex justify-end">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        clearQuery();
-                        setReadingCode(null);
-                      }}
-                      className="inline-flex min-h-[32px] items-center gap-1.5 rounded-full border border-ink/15 bg-white/70 px-3 text-[11px] text-ink-soft transition-colors hover:border-vermilion/40 hover:text-vermilion"
-                    >
-                      <ArrowLeft size={13} strokeWidth={1.5} aria-hidden />
-                      返回档案
-                    </button>
-                  </div>
-                ) : (
-                  <NodeProfile />
-                )}
+                {detailFocus ? null : <NodeProfile />}
                 <div id="verse-research" className="scroll-mt-4">
                   <VerseResearch />
                 </div>

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef } from "react";
-import { Eraser, LibraryBig } from "lucide-react";
+import { ChevronUp, Eraser, LibraryBig } from "lucide-react";
 import { useAnalectsStore } from "../store/analectsStore";
 import {
   NODE_TYPE_COLOR,
@@ -9,6 +9,7 @@ import {
 } from "../lib/constants";
 import { computeCoreNodeIds } from "../lib/graph";
 import { useElementSize } from "../hooks/useElementSize";
+import { scrollToGraph } from "../lib/scroll";
 import type { CoreNode } from "../types/data";
 
 export function HistoryBar() {
@@ -172,6 +173,20 @@ export function HistoryBar() {
             <Eraser size={16} strokeWidth={1.5} aria-hidden />
           </button>
         ) : null}
+        <span
+          className="hidden h-5 w-px shrink-0 bg-ink/15 lg:block"
+          aria-hidden
+        />
+        <button
+          type="button"
+          onClick={scrollToGraph}
+          aria-label="查看顶部图谱"
+          title="查看顶部图谱（k）"
+          className="hidden min-h-[36px] shrink-0 items-center gap-1 rounded-full border border-ink/15 bg-paper/80 px-3 text-[11px] text-ink-soft shadow-paper backdrop-blur-sm transition-colors hover:border-vermilion/40 hover:text-vermilion lg:inline-flex"
+        >
+          图谱
+          <ChevronUp size={13} strokeWidth={1.5} aria-hidden />
+        </button>
       </div>
     </div>
   );

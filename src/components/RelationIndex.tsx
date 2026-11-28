@@ -11,7 +11,7 @@ import {
   type IndexEdgeItem,
 } from "../lib/graph";
 import { prefersReducedMotion } from "../hooks/useElementSize";
-import { indexScrollRunway, scrollDetailTo } from "../lib/scroll";
+import { indexScrollRunway } from "../lib/scroll";
 import type { CoreNode } from "../types/data";
 
 interface ScrollHintState {
@@ -87,14 +87,12 @@ export function RelationIndex() {
       origin: "capsule",
     });
     setBottomPane("verses");
-    window.requestAnimationFrame(() => scrollDetailTo("verse-research"));
     scheduleScrollHint();
   };
 
   const handleReadVerse = (code: string) => {
     setReadingCode(code);
     setBottomPane("verses");
-    window.requestAnimationFrame(() => scrollDetailTo("verse-research"));
   };
 
   const clearHintTimer = () => {

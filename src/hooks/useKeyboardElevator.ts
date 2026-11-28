@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { useAnalectsStore } from "../store/analectsStore";
-import { prefersReducedMotion } from "./useElementSize";
+import { scrollToGraph, scrollToIndexPanel } from "../lib/scroll";
 
 function isEditableElement(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
@@ -15,19 +15,15 @@ export function useKeyboardElevator(): void {
       if (event.defaultPrevented) return;
       if (event.ctrlKey || event.metaKey || event.altKey) return;
       if (isEditableElement(event.target)) return;
-      const behavior: ScrollBehavior = prefersReducedMotion() ? "auto" : "smooth";
 
       if (event.key === "j") {
-        const panel = document.getElementById("index-panel");
-        if (panel) {
-          event.preventDefault();
-          panel.scrollIntoView({ behavior, block: "start" });
-        }
+        event.preventDefault();
+        scrollToIndexPanel();
         return;
       }
       if (event.key === "k") {
         event.preventDefault();
-        window.scrollTo({ top: 0, behavior });
+        scrollToGraph();
         return;
       }
       if (event.key === "Escape") {

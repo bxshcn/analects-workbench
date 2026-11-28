@@ -37,6 +37,22 @@ export function scrollDetailTo(id: string): void {
   window.requestAnimationFrame(() => window.requestAnimationFrame(run));
 }
 
+export function scrollToGraph(): void {
+  if (typeof window === "undefined") return;
+  window.scrollTo({
+    top: 0,
+    behavior: prefersReducedMotion() ? "auto" : "smooth",
+  });
+}
+
+export function scrollToIndexPanel(): void {
+  if (typeof document === "undefined") return;
+  document.getElementById("index-panel")?.scrollIntoView({
+    behavior: prefersReducedMotion() ? "auto" : "smooth",
+    block: "start",
+  });
+}
+
 /**
  * 右侧索引的最后一个分组/章通常没有足够的后续内容，无法滚到吸顶控件下方。
  * 返回需要追加的底部余量；渲染为不可见 runway 后再执行跳转。

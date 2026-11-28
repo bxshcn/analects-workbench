@@ -8,7 +8,7 @@ import { BookOpen, ChevronDown, Loader2, Search } from "lucide-react";
 import { useAnalectsStore } from "../store/analectsStore";
 import { WORK_NODE_ID } from "../lib/constants";
 import { prefersReducedMotion, useElementSize } from "../hooks/useElementSize";
-import { indexScrollRunway, scrollDetailTo } from "../lib/scroll";
+import { indexScrollRunway } from "../lib/scroll";
 import type { Verse } from "../types/data";
 
 interface ChapterGroup {
@@ -84,7 +84,6 @@ export function FullTextIndex() {
   const openVerse = (code: string) => {
     setReadingCode(code);
     setBottomPane("verses");
-    window.requestAnimationFrame(() => scrollDetailTo("verse-research"));
   };
 
   const jumpToChapter = (chapterNum: number) => {
