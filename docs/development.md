@@ -64,7 +64,7 @@ src/types/             数据契约类型
 
 ## 部署
 
-线上地址：<https://analects.bxshcn.workers.dev>
+线上地址：<https://analects.bxshcn.online>
 
 构建时通过 `VITE_SITE_URL` 注入 OG/Twitter 的绝对地址；未设置时回退到当前 workers.dev 域名。自定义域名部署示例：
 

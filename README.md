@@ -10,7 +10,7 @@
 
 ## 在线访问
 
-<https://analects.bxshcn.workers.dev>
+<https://analects.bxshcn.online>
 
 ## 快速开始
 
