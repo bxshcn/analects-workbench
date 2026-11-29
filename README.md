@@ -19,7 +19,7 @@ npm install
 npm run dev
 ```
 
-启动后打开终端提示的本地地址（默认 http://localhost:5173）。首次运行会自动根据 `src/data` 生成所需数据包。
+启动后打开终端提示的本地地址（默认 [http://localhost:5173](http://localhost:5173)）。首次运行会自动根据 `src/data` 生成所需数据包。
 
 ## 参与数据修订
 

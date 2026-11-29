@@ -8,5 +8,11 @@
   },
   "observability": {
     "enabled": true
-  }
+  },
+  "routes": [
+    {
+      "pattern": "analects.bxshcn.online",
+      "custom_domain": true
+    }
+  ]
 }
