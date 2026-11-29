@@ -31,6 +31,16 @@ export type FocusState = FocusNode | FocusEdge | null;
 export type LoadStatus = "idle" | "loading" | "ready" | "error";
 export type BottomPane = "profile" | "relations" | "verses";
 
+/** 图谱选择后，右侧索引面板应滚动到的目标。 */
+export type IndexScrollTarget =
+  | { kind: "top" }
+  | { kind: "group"; groupId: string };
+
+export interface IndexScrollRequest {
+  target: IndexScrollTarget;
+  nonce: number;
+}
+
 export interface PackageState<T> {
   status: LoadStatus;
   data: T | null;
@@ -76,6 +86,7 @@ export interface AnalectsState {
   bottomPane: BottomPane;
   toast: ToastMessage | null;
   hydrated: boolean;
+  indexScroll: IndexScrollRequest | null;
 }
 
 export interface AnchorOptions {
@@ -104,6 +115,8 @@ export interface AnalectsActions {
   clearHistory: () => void;
   returnToLastCore: () => void;
   setBottomPane: (pane: BottomPane) => void;
+  requestIndexScroll: (target: IndexScrollTarget) => void;
+  consumeIndexScroll: (nonce: number) => void;
   showToast: (message: string, kind?: ToastKind) => void;
   dismissToast: () => void;
   dismissExtendedExploration: () => void;
@@ -169,6 +182,7 @@ function nextHistory(
 }
 
 let toastCounter = 0;
+let indexScrollCounter = 0;
 
 const initialState: AnalectsState = {
   data: {
@@ -189,6 +203,7 @@ const initialState: AnalectsState = {
   bottomPane: "profile",
   toast: null,
   hydrated: false,
+  indexScroll: null,
 };
 
 
@@ -442,6 +457,14 @@ export const useAnalectsStore = create<AnalectsStore>((set, get) => {
     },
 
     setBottomPane: (pane) => set({ bottomPane: pane }),
+
+    requestIndexScroll: (target) =>
+      set({ indexScroll: { target, nonce: ++indexScrollCounter } }),
+
+    consumeIndexScroll: (nonce) => {
+      const current = get().indexScroll;
+      if (current && current.nonce === nonce) set({ indexScroll: null });
+    },
 
     showToast: (message, kind = "notice") =>
       set({ toast: { id: ++toastCounter, kind, message } }),

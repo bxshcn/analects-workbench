@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BookOpen, Loader2, RefreshCw, X } from "lucide-react";
 import { Capsule } from "./Capsule";
 import { ExpandableGroup, GroupHeader, SourceVerseList } from "./IndexGroups";
@@ -7,11 +7,12 @@ import { useAnalectsStore } from "../store/analectsStore";
 import {
   buildRelationGroups,
   computeCoreNodeIds,
+  relationGroupId,
   sortVerses,
   type IndexEdgeItem,
 } from "../lib/graph";
 import { prefersReducedMotion } from "../hooks/useElementSize";
-import { indexScrollRunway } from "../lib/scroll";
+import { indexScrollRunway, scrollIndexToTop } from "../lib/scroll";
 import type { CoreNode } from "../types/data";
 
 interface ScrollHintState {
@@ -32,11 +33,35 @@ export function RelationIndex() {
   const setReadingCode = useAnalectsStore((state) => state.setReadingCode);
   const setBottomPane = useAnalectsStore((state) => state.setBottomPane);
   const retryBackground = useAnalectsStore((state) => state.retryBackground);
+  const indexScroll = useAnalectsStore((state) => state.indexScroll);
+  const consumeIndexScroll = useAnalectsStore(
+    (state) => state.consumeIndexScroll,
+  );
   const { node, detailsLoading } = useAnchorNode();
   const [hint, setHint] = useState<ScrollHintState | null>(null);
-  const [runway, setRunway] = useState(0);
   const hintTimer = useRef<number | null>(null);
   const detectTimer = useRef<number | null>(null);
+  const runwayRef = useRef<HTMLDivElement | null>(null);
+
+  const setRunwayHeight = useCallback((value: number) => {
+    const spacer = runwayRef.current;
+    if (spacer) spacer.style.height = `${Math.max(0, value)}px`;
+  }, []);
+
+  const jumpToGroup = useCallback(
+    (id: string) => {
+      const target = document.getElementById(id);
+      if (!target) return;
+      // 先清空旧余量再测量，避免上一次跳转的 runway 干扰本次计算。
+      setRunwayHeight(0);
+      setRunwayHeight(indexScrollRunway(id));
+      target.scrollIntoView({
+        behavior: prefersReducedMotion() ? "auto" : "smooth",
+        block: "start",
+      });
+    },
+    [setRunwayHeight],
+  );
 
   const nodeById = useMemo(() => {
     const map = new Map<string, CoreNode>();
@@ -137,10 +162,24 @@ export function RelationIndex() {
   useEffect(() => {
     clearHintTimer();
     setHint(null);
-    setRunway(0);
+    setRunwayHeight(0);
     return clearHintTimer;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [anchorId]);
+  }, [anchorId, setRunwayHeight]);
+
+  // 图谱中的节点/关系选择会把滚动目标写入 store；右侧索引在此消费。
+  // 移动端索引页签尚未挂载时请求会保留，等挂载后再执行。
+  useEffect(() => {
+    if (!indexScroll) return;
+    const { target, nonce } = indexScroll;
+    if (target.kind === "top") {
+      setRunwayHeight(0);
+      scrollIndexToTop();
+    } else {
+      jumpToGroup(target.groupId);
+    }
+    consumeIndexScroll(nonce);
+  }, [indexScroll, jumpToGroup, setRunwayHeight, consumeIndexScroll]);
 
   const isActive = (item: IndexEdgeItem) =>
     readingCode === null &&
@@ -154,8 +193,6 @@ export function RelationIndex() {
 
   const versesReady =
     verseState.status === "ready" && detailsStatus === "ready";
-  const relationGroupId = (key: string) =>
-    `relation-group-${key.replace(/[^a-zA-Z0-9_-]/g, "-")}`;
   const sourceGroupId = "relation-group-source";
   const hasCoGroup = groups.some(
     (group) => group.key === "none:CO_OCCURS_WITH",
@@ -184,18 +221,6 @@ export function RelationIndex() {
       id: sourceGroupId,
     },
   ];
-
-  const jumpToGroup = (id: string) => {
-    const target = document.getElementById(id);
-    if (!target) return;
-    setRunway(indexScrollRunway(id));
-    window.requestAnimationFrame(() => {
-      target.scrollIntoView({
-        behavior: prefersReducedMotion() ? "auto" : "smooth",
-        block: "start",
-      });
-    });
-  };
 
   const renderCapsule = (item: IndexEdgeItem) => (
     <Capsule
@@ -293,7 +318,7 @@ export function RelationIndex() {
         <section
           id={sourceGroupId}
           aria-label="典籍出处"
-          className="scroll-mt-[calc(var(--history-h,3.5rem)+var(--mobile-tabs-h,3.25rem)+4rem)]"
+          className="scroll-mt-[calc(var(--history-h,3.5rem)+var(--mobile-tabs-h,3.25rem)+4rem)] lg:scroll-mt-20"
         >
           <GroupHeader
             title="典籍出处"
@@ -351,7 +376,7 @@ export function RelationIndex() {
         </p>
         <p className="mt-1">实线为核心节点，虚线为扩展节点。权重为关联章句数。</p>
       </div>
-      <div aria-hidden style={{ height: runway }} />
+      <div ref={runwayRef} aria-hidden style={{ height: 0 }} />
     </section>
 
       {hint ? (

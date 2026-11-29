@@ -20,6 +20,20 @@ export function edgeKey(
   return `${edge.source_id}|${edge.relation}|${edge.target_id}`;
 }
 
+/** 关系分组键 → 右侧索引中稳定的 DOM id。 */
+export function relationGroupId(key: string): string {
+  return `relation-group-${key.replace(/[^a-zA-Z0-9_-]/g, "-")}`;
+}
+
+/** 以锚点视角推导一条关系所属的分组键；对称关系不区分方向。 */
+export function edgeGroupKey(
+  edge: Pick<CoreEdge, "source_id" | "target_id" | "relation">,
+  anchorId: string,
+): string {
+  if (isSymmetricRelation(edge.relation)) return `none:${edge.relation}`;
+  return edge.source_id === anchorId ? `out:${edge.relation}` : `in:${edge.relation}`;
+}
+
 export function symmetricEdgeKey(
   edge: Pick<CoreEdge, "source_id" | "relation" | "target_id">,
 ): string {

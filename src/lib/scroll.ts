@@ -54,6 +54,25 @@ export function scrollToIndexPanel(): void {
 }
 
 /**
+ * 将右侧索引面板滚回顶部。
+ * 桌面端使用独立滚动容器；移动端索引以页签形式挂在页面流中，回退到面板顶部。
+ */
+export function scrollIndexToTop(): void {
+  if (typeof document === "undefined") return;
+  const behavior: ScrollBehavior = prefersReducedMotion() ? "auto" : "smooth";
+  const aside = document.getElementById("index-index-scroll");
+  if (!aside) {
+    scrollToIndexPanel();
+    return;
+  }
+  if (typeof aside.scrollTo === "function") {
+    aside.scrollTo({ top: 0, behavior });
+  } else {
+    aside.scrollTop = 0;
+  }
+}
+
+/**
  * 右侧索引的最后一个分组/章通常没有足够的后续内容，无法滚到吸顶控件下方。
  * 返回需要追加的底部余量；渲染为不可见 runway 后再执行跳转。
  */

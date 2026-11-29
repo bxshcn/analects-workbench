@@ -62,6 +62,7 @@ function reset(): void {
     bottomPane: "profile",
     toast: null,
     hydrated: true,
+    indexScroll: null,
   });
 }
 
@@ -167,5 +168,32 @@ describe("useAnalectsStore", () => {
     expect(state.history).toEqual(["per-a"]);
     expect(state.query?.targetId).toBe("per-b");
     expect(state.focus).toMatchObject({ kind: "edge" });
+  });
+
+  it("索引滚动请求按 nonce 消费，过期请求不会覆盖新请求", () => {
+    const { requestIndexScroll, consumeIndexScroll } =
+      useAnalectsStore.getState();
+    requestIndexScroll({ kind: "top" });
+    let state = useAnalectsStore.getState();
+    expect(state.indexScroll?.target).toEqual({ kind: "top" });
+    const firstNonce = state.indexScroll?.nonce ?? 0;
+
+    requestIndexScroll({
+      kind: "group",
+      groupId: "relation-group-out-PRAISES",
+    });
+    state = useAnalectsStore.getState();
+    expect(state.indexScroll?.target).toEqual({
+      kind: "group",
+      groupId: "relation-group-out-PRAISES",
+    });
+    const secondNonce = state.indexScroll?.nonce ?? 0;
+    expect(secondNonce).not.toBe(firstNonce);
+
+    consumeIndexScroll(firstNonce);
+    expect(useAnalectsStore.getState().indexScroll?.nonce).toBe(secondNonce);
+
+    consumeIndexScroll(secondNonce);
+    expect(useAnalectsStore.getState().indexScroll).toBeNull();
   });
 });

@@ -20,7 +20,7 @@ import { Checkbox } from "./Checkbox";
 import { ChartTooltip, type ChartTooltipHandle } from "./ChartTooltip";
 import { useElementSize, useTweenedAngles } from "../hooks/useElementSize";
 import { computePersonChord, type PersonArc, type ChordRibbon } from "../lib/chord";
-import { edgeKey } from "../lib/graph";
+import { edgeGroupKey, edgeKey, relationGroupId } from "../lib/graph";
 import { scrollDetailTo, scrollToIndexPanel } from "../lib/scroll";
 import {
   NODE_TYPE_LABEL,
@@ -132,6 +132,9 @@ export function PersonChordTab() {
   const anchorNode = useAnalectsStore((state) => state.anchorNode);
   const anchorEdge = useAnalectsStore((state) => state.anchorEdge);
   const setBottomPane = useAnalectsStore((state) => state.setBottomPane);
+  const requestIndexScroll = useAnalectsStore(
+    (state) => state.requestIndexScroll,
+  );
   const clearFocus = useAnalectsStore((state) => state.clearFocus);
 
   const [containerRef, size] = useElementSize<HTMLDivElement>();
@@ -375,6 +378,7 @@ export function PersonChordTab() {
       key: `node:${node.id}`,
     });
     setBottomPane("profile");
+    requestIndexScroll({ kind: "top" });
     setTip(null);
     scrollToIndexPanel();
     window.requestAnimationFrame(() => scrollDetailTo("node-profile"));
@@ -386,6 +390,10 @@ export function PersonChordTab() {
     setTipFrozen(false);
     anchorEdge(edge, { origin: "canvas" });
     setBottomPane("verses");
+    requestIndexScroll({
+      kind: "group",
+      groupId: relationGroupId(edgeGroupKey(edge, edge.source_id)),
+    });
     setTip(null);
     scrollToIndexPanel();
   };
@@ -404,6 +412,7 @@ export function PersonChordTab() {
     setTipFrozen(false);
     anchorNode(nodeId, { origin: "canvas", toast: false });
     setBottomPane("profile");
+    requestIndexScroll({ kind: "top" });
     setTip(null);
     scrollToIndexPanel();
     window.requestAnimationFrame(() => scrollDetailTo("node-profile"));
@@ -415,6 +424,10 @@ export function PersonChordTab() {
     setTipFrozen(false);
     anchorEdge(edge, { origin: "canvas" });
     setBottomPane("verses");
+    requestIndexScroll({
+      kind: "group",
+      groupId: relationGroupId(edgeGroupKey(edge, edge.source_id)),
+    });
     setTip(null);
     scrollToIndexPanel();
   };

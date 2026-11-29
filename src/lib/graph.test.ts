@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest";
 import {
   buildRelationGroups,
   compareVerseCode,
+  edgeGroupKey,
   findVerseEdge,
   formatTriple,
+  relationGroupId,
 } from "./graph";
 import type { CoreEdge, CoreNode } from "../types/data";
 
@@ -127,5 +129,28 @@ describe("章句查找", () => {
   it("章句号按数字升序", () => {
     expect(compareVerseCode("2.1", "10.1")).toBeLessThan(0);
     expect(compareVerseCode("1.2", "1.10")).toBeLessThan(0);
+  });
+});
+
+describe("relationGroupId", () => {
+  it("把分组键转换为稳定的 DOM id", () => {
+    expect(relationGroupId("out:PRAISES")).toBe("relation-group-out-PRAISES");
+    expect(relationGroupId("none:CO_OCCURS_WITH")).toBe(
+      "relation-group-none-CO_OCCURS_WITH",
+    );
+  });
+});
+
+describe("edgeGroupKey", () => {
+  it("有向关系按锚点所在端区分主动与被动", () => {
+    const edge = strong("a", "b", "PRAISES");
+    expect(edgeGroupKey(edge, "a")).toBe("out:PRAISES");
+    expect(edgeGroupKey(edge, "b")).toBe("in:PRAISES");
+  });
+
+  it("对称关系不区分方向", () => {
+    const edge = strong("a", "b", "CONTRASTS_WITH");
+    expect(edgeGroupKey(edge, "a")).toBe("none:CONTRASTS_WITH");
+    expect(edgeGroupKey(edge, "b")).toBe("none:CONTRASTS_WITH");
   });
 });
