@@ -21,12 +21,10 @@ interface ChartTooltipProps {
   x: number;
   y: number;
   children: ReactNode;
-  onEnter?: () => void;
-  onLeave?: () => void;
 }
 
 export const ChartTooltip = forwardRef<ChartTooltipHandle, ChartTooltipProps>(
-  function ChartTooltip({ x, y, children, onEnter, onLeave }, ref) {
+  function ChartTooltip({ x, y, children }, ref) {
     const elementRef = useRef<HTMLDivElement | null>(null);
     const pointRef = useRef({ x, y });
     const placementRef = useRef<TooltipPlacement | null>(null);
@@ -82,18 +80,12 @@ export const ChartTooltip = forwardRef<ChartTooltipHandle, ChartTooltipProps>(
     const node = (
       <div
         ref={elementRef}
-        className="pointer-events-auto fixed left-0 top-0 z-50 rounded-md border border-ink/15 bg-paper/95 px-3 py-2 text-[11px] leading-relaxed text-ink shadow-float backdrop-blur-sm"
+        className="pointer-events-none fixed left-0 top-0 z-50 rounded-md border border-ink/15 bg-paper/95 px-3 py-2 text-[11px] leading-relaxed text-ink shadow-float backdrop-blur-sm"
         style={{
           maxWidth: "min(18rem, calc(100vw - 1.5rem))",
-          touchAction: "manipulation",
           willChange: "transform",
         }}
-        role="dialog"
-        aria-label="图表详情"
-        onMouseEnter={onEnter}
-        onMouseLeave={onLeave}
-        onMouseDown={(event) => event.stopPropagation()}
-        onClick={(event) => event.stopPropagation()}
+        role="tooltip"
       >
         {children}
       </div>

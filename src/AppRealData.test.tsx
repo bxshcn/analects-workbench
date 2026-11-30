@@ -56,6 +56,7 @@ describe("App real data", () => {
       })),
     });
     Element.prototype.scrollIntoView = vi.fn();
+    vi.spyOn(window, "scrollTo").mockImplementation(() => {});
     window.history.replaceState({}, "", "/");
   });
 
@@ -67,8 +68,8 @@ describe("App real data", () => {
 
   it("真实规模数据可渲染人物关系弦图", async () => {
     render(<App />);
-    expect(await screen.findByText("人物关系有向弦图")).toBeTruthy();
-    const personSvg = document.querySelector('svg[aria-label*="人物关系有向弦图"]');
+    expect(await screen.findByText("人物关系网络")).toBeTruthy();
+    const personSvg = document.querySelector('svg[aria-label*="人物关系网络"]');
     expect(personSvg).toBeTruthy();
     expect(personSvg?.querySelectorAll("path").length).toBeGreaterThan(100);
     expect(personSvg?.querySelectorAll("text").length).toBeGreaterThan(20);

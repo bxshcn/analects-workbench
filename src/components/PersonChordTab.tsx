@@ -19,9 +19,11 @@ import { createPortal } from "react-dom";
 import { Checkbox } from "./Checkbox";
 import { ChartTooltip, type ChartTooltipHandle } from "./ChartTooltip";
 import { useElementSize, useTweenedAngles } from "../hooks/useElementSize";
+import { useDwellIntent, type DwellTarget } from "../hooks/useDwellIntent";
 import { computePersonChord, type PersonArc, type ChordRibbon } from "../lib/chord";
 import { edgeGroupKey, edgeKey, relationGroupId } from "../lib/graph";
 import { scrollDetailTo, scrollToIndexPanel } from "../lib/scroll";
+import { previewText } from "../lib/text";
 import {
   NODE_TYPE_LABEL,
   RELATION_ZH,
@@ -39,13 +41,8 @@ interface TipState {
   key: string;
 }
 
-const GLOSS_PREVIEW_LENGTH = 72;
-
-function previewText(text: string, max = GLOSS_PREVIEW_LENGTH): string {
-  const clean = text.replace(/\s+/g, " ").trim();
-  const characters = Array.from(clean);
-  if (characters.length <= max) return clean;
-  return `${characters.slice(0, max).join("")}…`;
+interface TipTarget extends DwellTarget {
+  kind: "node" | "edge";
 }
 
 function edgeOpacityMap(
@@ -137,12 +134,20 @@ export function PersonChordTab() {
   );
   const clearFocus = useAnalectsStore((state) => state.clearFocus);
 
+  const intent = useDwellIntent<TipTarget>({
+    onHide: () => setHover(null),
+  });
+  const tip: TipState | null = intent.target
+    ? {
+        x: intent.target.point.x,
+        y: intent.target.point.y,
+        kind: intent.target.kind,
+        key: intent.target.key,
+      }
+    : null;
+
   const [containerRef, size] = useElementSize<HTMLDivElement>();
-  const [tip, setTip] = useState<TipState | null>(null);
-  const [tipFrozen, setTipFrozen] = useState(false);
   const tipRef = useRef<ChartTooltipHandle | null>(null);
-  const hideTimer = useRef<number | null>(null);
-  const switchTimer = useRef<number | null>(null);
   const svgRef = useRef<SVGSVGElement | null>(null);
   const zoomBehavior = useRef<ZoomBehavior<SVGSVGElement, unknown> | null>(null);
   const [viewTransform, setViewTransform] = useState(zoomIdentity);
@@ -242,132 +247,70 @@ export function PersonChordTab() {
   );
   const ribbonPath = useMemo(() => d3Ribbon(), []);
 
-  const clearHideTimer = () => {
-    if (hideTimer.current !== null) {
-      window.clearTimeout(hideTimer.current);
-      hideTimer.current = null;
-    }
-  };
-
-  const clearSwitchTimer = () => {
-    if (switchTimer.current !== null) {
-      window.clearTimeout(switchTimer.current);
-      switchTimer.current = null;
-    }
-  };
-
-  const scheduleTipHide = () => {
-    clearHideTimer();
-    clearSwitchTimer();
-    hideTimer.current = window.setTimeout(() => {
-      hideTimer.current = null;
-      setTip(null);
-      setHover(null);
-    }, 160);
-  };
-
-  const commitTip = (
-    x: number,
-    y: number,
-    kind: "node" | "edge",
-    key: string,
-  ) => {
-    clearHideTimer();
-    clearSwitchTimer();
-    setTipFrozen(false);
-    setTip({ x, y, kind, key });
-  };
-
-  const moveTip = (
-    event: ReactMouseEvent,
-    kind: "node" | "edge",
-    key: string,
-  ) => {
-    if (tipFrozen || !tip || tip.kind !== kind || tip.key !== key) return;
-    tipRef.current?.moveTo(event.clientX, event.clientY);
-  };
-
-  const switchTipFromEvent = (
-    event: ReactMouseEvent,
-    kind: "node" | "edge",
-    key: string,
-    hover: FocusState,
-  ) => {
-    if (locked) return;
-    clearHideTimer();
-    setTipFrozen(false);
-    if (!tip || tip.key === key) {
-      setHover(hover);
-      if (!tip) {
-        commitTip(event.clientX, event.clientY, kind, key);
-      } else {
-        tipRef.current?.moveTo(event.clientX, event.clientY);
-      }
-      return;
-    }
-    const x = event.clientX;
-    const y = event.clientY;
-    clearSwitchTimer();
-    switchTimer.current = window.setTimeout(() => {
-      switchTimer.current = null;
-      setHover(hover);
-      commitTip(x, y, kind, key);
-    }, 80);
-  };
-
-  const handleTipEnter = () => {
-    clearHideTimer();
-    clearSwitchTimer();
-    setTipFrozen(true);
-  };
-
-  const handleTipLeave = () => {
-    setTipFrozen(false);
-    scheduleTipHide();
-  };
-
   const handleNodeEnter = (event: ReactMouseEvent, node: CoreNode) => {
     if (locked) return;
-    switchTipFromEvent(
-      event,
-      "node",
-      node.id,
-      { kind: "node", nodeId: node.id, key: `node:${node.id}` },
-    );
+    // 高亮保持即时；只有 Tooltip 需要驻留。
+    setHover({ kind: "node", nodeId: node.id, key: `node:${node.id}` });
+    intent.enter({
+      kind: "node",
+      key: node.id,
+      point: { x: event.clientX, y: event.clientY },
+    });
   };
 
   const handleNodeMove = (event: ReactMouseEvent, node: CoreNode) => {
     if (locked) return;
-    moveTip(event, "node", node.id);
+    intent.move({
+      kind: "node",
+      key: node.id,
+      point: { x: event.clientX, y: event.clientY },
+    });
+    if (tip?.kind === "node" && tip.key === node.id) {
+      tipRef.current?.moveTo(event.clientX, event.clientY);
+    }
+  };
+
+  const handleNodeLeave = (node: CoreNode) => {
+    intent.leave(node.id);
   };
 
   const handleEdgeEnter = (event: ReactMouseEvent, edge: CoreEdge) => {
     if (locked) return;
     const key = edgeKey(edge);
-    switchTipFromEvent(
-      event,
-      "edge",
+    setHover({
+      kind: "edge",
+      edgeKey: key,
+      sourceId: edge.source_id,
+      targetId: edge.target_id,
+      relation: edge.relation,
+      key: `edge:${key}`,
+    });
+    intent.enter({
+      kind: "edge",
       key,
-      {
-        kind: "edge",
-        edgeKey: key,
-        sourceId: edge.source_id,
-        targetId: edge.target_id,
-        relation: edge.relation,
-        key: `edge:${key}`,
-      },
-    );
+      point: { x: event.clientX, y: event.clientY },
+    });
   };
 
   const handleEdgeMove = (event: ReactMouseEvent, edge: CoreEdge) => {
     if (locked) return;
-    moveTip(event, "edge", edgeKey(edge));
+    const key = edgeKey(edge);
+    intent.move({
+      kind: "edge",
+      key,
+      point: { x: event.clientX, y: event.clientY },
+    });
+    if (tip?.kind === "edge" && tip.key === key) {
+      tipRef.current?.moveTo(event.clientX, event.clientY);
+    }
+  };
+
+  const handleEdgeLeave = (edge: CoreEdge) => {
+    intent.leave(edgeKey(edge));
   };
 
   const handleClickNode = (node: CoreNode) => {
-    clearHideTimer();
-    clearSwitchTimer();
-    setTipFrozen(false);
+    intent.clear();
     anchorNode(node.id, {
       origin: "canvas",
       toast: false,
@@ -379,57 +322,24 @@ export function PersonChordTab() {
     });
     setBottomPane("profile");
     requestIndexScroll({ kind: "top" });
-    setTip(null);
     scrollToIndexPanel();
     window.requestAnimationFrame(() => scrollDetailTo("node-profile"));
   };
 
   const handleClickEdge = (edge: CoreEdge) => {
-    clearHideTimer();
-    clearSwitchTimer();
-    setTipFrozen(false);
+    intent.clear();
     anchorEdge(edge, { origin: "canvas" });
     setBottomPane("verses");
     requestIndexScroll({
       kind: "group",
       groupId: relationGroupId(edgeGroupKey(edge, edge.source_id)),
     });
-    setTip(null);
     scrollToIndexPanel();
   };
 
   const clearBlank = () => {
-    clearHideTimer();
-    clearSwitchTimer();
-    setTipFrozen(false);
+    intent.clear();
     clearFocus();
-    setTip(null);
-  };
-
-  const openNodeDetail = (nodeId: string) => {
-    clearHideTimer();
-    clearSwitchTimer();
-    setTipFrozen(false);
-    anchorNode(nodeId, { origin: "canvas", toast: false });
-    setBottomPane("profile");
-    requestIndexScroll({ kind: "top" });
-    setTip(null);
-    scrollToIndexPanel();
-    window.requestAnimationFrame(() => scrollDetailTo("node-profile"));
-  };
-
-  const openEdgeVerses = (edge: CoreEdge) => {
-    clearHideTimer();
-    clearSwitchTimer();
-    setTipFrozen(false);
-    anchorEdge(edge, { origin: "canvas" });
-    setBottomPane("verses");
-    requestIndexScroll({
-      kind: "group",
-      groupId: relationGroupId(edgeGroupKey(edge, edge.source_id)),
-    });
-    setTip(null);
-    scrollToIndexPanel();
   };
 
   const tipNode = tip?.kind === "node" ? personById.get(tip.key) : undefined;
@@ -446,6 +356,9 @@ export function PersonChordTab() {
         [width, height],
       ])
       .clickDistance(6)
+      .on("start", () => {
+        intent.clear();
+      })
       .on("zoom", (event) => {
         setViewTransform(event.transform);
       });
@@ -456,33 +369,33 @@ export function PersonChordTab() {
       selection.on(".zoom", null);
       zoomBehavior.current = null;
     };
-  }, [width, height]);
+  }, [intent.clear, width, height]);
 
   useEffect(() => {
     const svg = svgRef.current;
     const behavior = zoomBehavior.current;
     if (!svg || !behavior) return;
+    intent.clear();
     select(svg).call(behavior.transform, zoomIdentity);
     setViewTransform(zoomIdentity);
-  }, [relations]);
+  }, [intent.clear, relations]);
 
   useEffect(() => {
-    return () => {
-      clearHideTimer();
-      clearSwitchTimer();
+    if (locked) intent.clear();
+  }, [intent.clear, locked]);
+
+  useEffect(() => {
+    if (!hovered) intent.clear();
+  }, [hovered, intent.clear]);
+
+  useEffect(() => {
+    const onScroll = () => {
+      intent.clear();
+      setHover(null);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  useEffect(() => {
-    if (locked) {
-      clearHideTimer();
-      clearSwitchTimer();
-      setTipFrozen(false);
-      setTip(null);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [locked]);
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, [intent.clear, setHover]);
 
   useEffect(() => {
     if (!locked) return;
@@ -530,7 +443,7 @@ export function PersonChordTab() {
           className="chart-surface block h-full w-full"
           style={{ touchAction: "none" }}
           role="group"
-          aria-label={`人物关系有向弦图，${geometry.persons.length} 位人物，${geometry.edgeCount} 条关系`}
+          aria-label={`人物关系网络，${geometry.persons.length} 位人物，${geometry.edgeCount} 条关系`}
           onClick={(event) => {
             event.stopPropagation();
             clearBlank();
@@ -583,7 +496,7 @@ export function PersonChordTab() {
                     aria-label={label}
                     onMouseEnter={(event) => handleEdgeEnter(event, ribbon.edge)}
                     onMouseMove={(event) => handleEdgeMove(event, ribbon.edge)}
-                    onMouseLeave={scheduleTipHide}
+                    onMouseLeave={() => handleEdgeLeave(ribbon.edge)}
                     onClick={(event) => {
                       event.stopPropagation();
                       handleClickEdge(ribbon.edge);
@@ -604,7 +517,7 @@ export function PersonChordTab() {
                     style={{ pointerEvents: "stroke" }}
                     onMouseEnter={(event) => handleEdgeEnter(event, ribbon.edge)}
                     onMouseMove={(event) => handleEdgeMove(event, ribbon.edge)}
-                    onMouseLeave={scheduleTipHide}
+                    onMouseLeave={() => handleEdgeLeave(ribbon.edge)}
                     onClick={(event) => {
                       event.stopPropagation();
                       handleClickEdge(ribbon.edge);
@@ -645,7 +558,7 @@ export function PersonChordTab() {
                   aria-label={`${person.node.canonical_name}，${NODE_TYPE_LABEL[person.node.type]}`}
                   onMouseEnter={(event) => handleNodeEnter(event, person.node)}
                   onMouseMove={(event) => handleNodeMove(event, person.node)}
-                  onMouseLeave={scheduleTipHide}
+                  onMouseLeave={() => handleNodeLeave(person.node)}
                   onClick={(event) => {
                     event.stopPropagation();
                     handleClickNode(person.node);
@@ -722,7 +635,7 @@ export function PersonChordTab() {
 
       <div className="pointer-events-none absolute left-5 top-4 select-none">
         <p className="text-[11px] tracking-[0.22em] text-ink-faint">
-          人物关系有向弦图
+          人物关系网络
         </p>
         <p className="mt-1 text-[10px] text-ink-faint">
           {geometry.persons.length} 位人物 · {geometry.edgeCount} 条关系 · 外圈为主动端
@@ -751,8 +664,6 @@ export function PersonChordTab() {
           ref={tipRef}
           x={tip.x}
           y={tip.y}
-          onEnter={handleTipEnter}
-          onLeave={handleTipLeave}
         >
           <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
             <span className="text-[13.5px] font-semibold leading-snug text-ink">
@@ -766,16 +677,6 @@ export function PersonChordTab() {
           </div>
           <p className="mt-1 text-[11.5px] leading-[1.7] text-ink-soft">
             {tipGloss ? previewText(tipGloss) : "暂无释义"}
-            <button
-              type="button"
-              onClick={(event) => {
-                event.stopPropagation();
-                openNodeDetail(tipNode.node.id);
-              }}
-              className="ml-1 inline-flex min-h-[24px] items-center align-baseline text-[11px] font-medium text-vermilion hover:underline"
-            >
-              详情
-            </button>
           </p>
         </ChartTooltip>
       ) : null}
@@ -786,8 +687,6 @@ export function PersonChordTab() {
           ref={tipRef}
           x={tip.x}
           y={tip.y}
-          onEnter={handleTipEnter}
-          onLeave={handleTipLeave}
         >
           <p className="break-words text-[13.5px] font-semibold leading-snug text-ink">
             <span>{tipEdge.source.node.canonical_name}</span>
@@ -796,21 +695,13 @@ export function PersonChordTab() {
             <span className="text-ink-faint/60"> · </span>
             <span>{tipEdge.target.node.canonical_name}</span>
           </p>
-          <div className="mt-1 flex items-center gap-1 text-[11px]">
+          <p className="mt-1 text-[11px] text-ink-soft">
+            涉及{" "}
             <span className="tabular-nums font-medium text-ink">
               {tipEdge.edge.share_refs.length}
-            </span>
-            <button
-              type="button"
-              onClick={(event) => {
-                event.stopPropagation();
-                openEdgeVerses(tipEdge.edge);
-              }}
-              className="inline-flex min-h-[28px] items-center text-ink-soft underline decoration-ink/20 underline-offset-2 transition-colors hover:text-vermilion"
-            >
-              关联章句
-            </button>
-          </div>
+            </span>{" "}
+            条章句
+          </p>
         </ChartTooltip>
       ) : null}
     </div>

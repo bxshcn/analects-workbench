@@ -45,7 +45,7 @@ export function BottomPanel() {
     >
       <HistoryBar />
       {!anchorId ? (
-        <div className="mx-auto flex min-h-0 w-full max-w-[1440px] flex-1 px-3 py-4 sm:px-6 lg:px-10 lg:py-6">
+        <div className="flex min-h-0 w-full flex-1 px-3 py-4 sm:px-6 lg:px-10 lg:py-6">
           <div className="grid min-h-[55svh] flex-1 place-items-center overflow-y-auto rounded-lg border border-dashed border-ink/15 bg-paper-deep/30 px-6 py-14 text-center no-scrollbar lg:min-h-0">
             <div className="max-w-md">
               <BookOpen
@@ -65,7 +65,7 @@ export function BottomPanel() {
           </div>
         </div>
       ) : isDesktop ? (
-        <div className="mx-auto flex min-h-0 w-full max-w-[1440px] flex-1 px-4 pb-6 pt-6 sm:px-6 lg:px-10">
+        <div className="flex min-h-0 w-full flex-1 px-4 pb-6 pt-6 sm:px-6 lg:px-10">
           <div className="grid min-h-0 w-full flex-1 grid-cols-[minmax(0,2fr)_minmax(0,1fr)] gap-8 overflow-hidden">
             <div
               id="index-detail-scroll"
@@ -87,7 +87,7 @@ export function BottomPanel() {
           </div>
         </div>
       ) : (
-        <div className="mx-auto w-full max-w-[1440px] flex-1 px-3 pb-6 pt-0 sm:px-6">
+        <div className="w-full flex-1 px-3 pb-6 pt-0 sm:px-6">
           <nav
             ref={tabsRef}
             className="sticky top-[var(--history-h,3.5rem)] z-20 -mx-3 border-b border-ink/10 bg-paper/95 px-3 py-2 backdrop-blur-sm sm:-mx-6 sm:px-6"

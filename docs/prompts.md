@@ -10,7 +10,7 @@
 
 你是一位精通现代前端架构（Vite、React、TypeScript）与数据可视化（D3.js）的全栈工程师。请构建一个名为《论语》知识图谱的 Web 应用：
 
-- 首屏：人物关系有向弦图。
+- 首屏：人物关系网络。
 - 第二屏：完整的《论语》概念索引与章句考据系统。
 - 纯客户端 SPA，数据异步加载，状态集中管理，URL 可深链。
 
@@ -274,8 +274,9 @@ meta.json          { version, generatedAt, source, counts, relationCounts, weigh
 
 ### 6.5 交互
 
-- Hover 节点：临时高亮该节点的一阶邻域。
-- Hover 边：临时高亮该边及两端节点。
+- Hover 节点：立即临时高亮该节点的一阶邻域；Tooltip 驻留 600ms 后显示。
+- Hover 边：立即临时高亮该边及两端节点；Tooltip 驻留 600ms 后显示。
+- Tooltip 无内部链接；释义摘要超出时以省略号截断；点击节点/关系直接跳转。
 - Click 节点：锁定聚焦态，底部锚定该人物。
 - Click 边：锁定边聚焦态，底部锚定源节点，并激活目标节点的“查原文”状态。
 - Click 空白：恢复初始默认态。
@@ -349,8 +350,8 @@ meta.json          { version, generatedAt, source, counts, relationCounts, weigh
 - 历史列表最右侧固定放置“清空历史”按钮，不随列表滚动：
   - 点击后仅保留当前节点作为新起点；
   - 按钮使用 Lucide 图标，带无障碍标签。
-- 桌面端在“清空历史”按钮右侧以分隔线连接“图谱”按钮，固定在历史栏最右侧，点击平滑回到顶部图谱；移动端不显示该按钮。
-- 历史为空时显示轻量占位，不显示清空按钮；桌面端“图谱”按钮仍显示。
+- 桌面端在“清空历史”按钮右侧以分隔线连接“关系图”按钮，固定在历史栏最右侧，点击平滑回到顶部关系图；移动端不显示该按钮。
+- 历史为空时显示轻量占位，不显示清空按钮；桌面端“关系图”按钮仍显示。
 
 ### 8.2 2:1 非对称双栏主体
 
@@ -519,10 +520,9 @@ meta.json          { version, generatedAt, source, counts, relationCounts, weigh
 ## 9. 首屏与底部面板的跨屏联动
 
 1. 在首屏点击节点：
-   - 保持视口在首屏；
-   - 底部边缘弹出轻量提示：“已锚定 [节点名] · 按 j 查看索引详情”；
-   - 静默将底部面板锚定至该节点；
-   - 写入历史栏。
+   - 平滑滚动到底部面板顶部；
+   - 将底部面板锚定至该节点并展示档案；
+   - 写入历史栏；历史栏自动居中只做横向滚动，不得打断页面纵向滚动。
 2. 在首屏点击关系边：
    - 默认将底部锚定为该关系的源节点；
    - 写入历史栏；
@@ -587,12 +587,12 @@ meta.json          { version, generatedAt, source, counts, relationCounts, weigh
 - `og:type` 为 `website`；
 - `og:title`；
 - `og:description`；
-- `og:image` 指向 `%SITE_URL%/og-preview-v2.jpg`，由 `vite.config.ts` 的 `transformIndexHtml` 用 `VITE_SITE_URL` 替换；
+- `og:image` 指向 `%SITE_URL%/og-preview.jpg`，由 `vite.config.ts` 的 `transformIndexHtml` 用 `VITE_SITE_URL` 替换；
 - `twitter:image` 使用同一绝对 URL；
 - 补齐 `og:url`、`og:image:alt`、`og:image:secure_url`；
 - `twitter:card` 为 `summary_large_image`。
 
-`public/og-preview-v2.jpg` 必须存在，尺寸 1200×630，使用宣纸白、墨灰、朱砂红、石青蓝的图文卡片。当前仓库已提供同尺寸占位图 `public/og-preview-v2.jpg`；正式发布前需确认或替换为正式图，并在验收清单中标注占位状态。
+`public/og-preview.jpg` 必须存在，尺寸 1200×630，使用宣纸白、墨灰、朱砂红、石青蓝的图文卡片。当前仓库已提供同尺寸占位图 `public/og-preview.jpg`；正式发布前需确认或替换为正式图，并在验收清单中标注占位状态。
 
 ## 11. 响应式与可访问性
 
@@ -610,7 +610,7 @@ meta.json          { version, generatedAt, source, counts, relationCounts, weigh
 - 触摸目标不小于 44×44px。
 - 底部索引在桌面端左右两栏独立滚动；1024px 以下改为单栏页签，避免横屏手机与小平板出现三栏挤压。
 - 历史栏最左侧固定“论语 · 典籍”入口；移动端页签吸顶在历史栏下方。
-- 桌面端历史栏最右侧提供“图谱”按钮，与清空历史以分隔线隔开。
+- 桌面端历史栏最右侧提供“关系图”按钮，与清空历史以分隔线隔开。
 
 ### 11.2 可访问性
 
@@ -724,7 +724,7 @@ analects-workbench/
 │     ├─ data-snapshot.json
 │     └─ data-snapshot.md
 ├─ public/
-│  ├─ og-preview-v2.jpg
+│  ├─ og-preview.jpg
 │  └─ data/
 │     ├─ core-graph.json
 │     ├─ node-details.json
@@ -766,5 +766,5 @@ node scripts/validate-data.mjs --rules
 - `public/data` 的五个文件存在；
 - `core-graph.json` 的 gzip 体积小于 30KB；
 - 首屏不请求 `node-details.json`、`co-edges.json`、`verses.json`；
-- `public/og-preview-v2.jpg` 存在且为 1200×630；当前为占位图，正式发布前需确认或替换；
+- `public/og-preview.jpg` 存在且为 1200×630；当前为占位图，正式发布前需确认或替换；
 - 需要核对数据统计时查看 `scripts/output/data-snapshot.md`。

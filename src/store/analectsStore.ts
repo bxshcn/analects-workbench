@@ -31,7 +31,7 @@ export type FocusState = FocusNode | FocusEdge | null;
 export type LoadStatus = "idle" | "loading" | "ready" | "error";
 export type BottomPane = "profile" | "relations" | "verses";
 
-/** 图谱选择后，右侧索引面板应滚动到的目标。 */
+/** 关系图选择后，右侧索引面板应滚动到的目标。 */
 export type IndexScrollTarget =
   | { kind: "top" }
   | { kind: "group"; groupId: string };

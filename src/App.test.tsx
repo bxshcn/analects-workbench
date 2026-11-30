@@ -145,7 +145,7 @@ describe("App smoke", () => {
   it("首屏渲染、关系单选、锚定与查原文流程", async () => {
     render(<App />);
 
-    expect(await screen.findByText("人物关系有向弦图")).toBeTruthy();
+    expect(await screen.findByText("人物关系网络")).toBeTruthy();
     expect(screen.queryByRole("tab")).toBeNull();
 
     const trigger = await screen.findByRole("button", {
@@ -205,19 +205,27 @@ describe("App smoke", () => {
     });
   });
 
-  it("节点 Tooltip 展示名称、别名、释义与详情入口", async () => {
+  it("节点 Tooltip 驻留后展示释义摘要，不提供内部链接", async () => {
     render(<App />);
     const nodeButton = await screen.findByRole("button", {
       name: /^甲，人物/,
     });
     fireEvent.mouseEnter(nodeButton);
+    expect(screen.queryByRole("tooltip")).toBeNull();
 
-    expect(await screen.findByText("详情")).toBeTruthy();
+    const tooltip = await screen.findByRole(
+      "tooltip",
+      {},
+      { timeout: 1500 },
+    );
+    expect(tooltip.textContent).toContain("甲");
+    expect(tooltip.textContent).toContain("甲之训");
+    expect(tooltip.textContent).not.toContain("详情");
+    expect(tooltip.querySelector("button")).toBeNull();
     expect(screen.queryByText("原始权重")).toBeNull();
     expect(screen.queryByText(/^人物$/)).toBeNull();
-    expect(screen.getByText("甲之训")).toBeTruthy();
 
-    fireEvent.click(screen.getByText("详情"));
+    fireEvent.click(nodeButton);
     await waitFor(() => {
       expect(window.location.search).toContain("node=per-a");
     });
@@ -319,20 +327,31 @@ describe("App smoke", () => {
     await waitFor(() => expect(document.activeElement).toBe(trigger));
   });
 
-  it("边 Tooltip 以三元组为主行，并可跳转关联章句", async () => {
+  it("边 Tooltip 驻留后展示三元组与章句数，直接点击丝带跳转", async () => {
     render(<App />);
     const edgePath = await screen.findByRole("button", {
       name: /甲 赞美 乙/,
     });
     fireEvent.mouseEnter(edgePath);
+    expect(screen.queryByRole("tooltip")).toBeNull();
 
-    const dialog = await screen.findByRole("dialog");
-    expect(dialog.textContent).toContain("甲 · 赞美 · 乙");
-    expect(dialog.textContent).toContain("关联章句");
-    expect(dialog.textContent).not.toContain("两端原始权重");
+    const tooltip = await screen.findByRole(
+      "tooltip",
+      {},
+      { timeout: 1500 },
+    );
+    expect(tooltip.textContent).toContain("甲 · 赞美 · 乙");
+    expect(tooltip.textContent).toContain("涉及 1 条章句");
+    expect(tooltip.textContent).not.toContain("关联章句");
+    expect(tooltip.querySelector("button")).toBeNull();
+    expect(tooltip.textContent).not.toContain("两端原始权重");
 
-    fireEvent.click(screen.getByText("关联章句"));
-    expect(await screen.findByText("甲 · 赞美 · 乙")).toBeTruthy();
+    fireEvent.click(edgePath);
+    await waitFor(() => {
+      expect(window.location.search).toContain("target=per-b");
+      expect(window.location.search).toContain("rel=PRAISES");
+    });
+    expect(await screen.findByText("关系语境")).toBeTruthy();
   });
 
   it("小屏直接点击单一章句后定位到章句内容起点", async () => {
@@ -355,7 +374,7 @@ describe("App smoke", () => {
     expect(screen.queryByText("返回关系语境")).toBeNull();
   });
 
-  it("桌面详情态隐藏档案、无返回按钮，并提供图谱入口", async () => {
+  it("桌面详情态隐藏档案、无返回按钮，并提供关系图入口", async () => {
     Object.defineProperty(window, "matchMedia", {
       writable: true,
       value: vi.fn().mockImplementation(() => ({
@@ -386,7 +405,7 @@ describe("App smoke", () => {
     expect(screen.queryByText("返回关系语境")).toBeNull();
 
     fireEvent.click(
-      screen.getByRole("button", { name: "查看顶部图谱" }),
+      screen.getByRole("button", { name: "查看顶部关系图" }),
     );
     expect(scrollTo).toHaveBeenCalled();
   });

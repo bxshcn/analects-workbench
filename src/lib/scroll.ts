@@ -46,10 +46,13 @@ export function scrollToGraph(): void {
 }
 
 export function scrollToIndexPanel(): void {
-  if (typeof document === "undefined") return;
-  document.getElementById("index-panel")?.scrollIntoView({
+  if (typeof document === "undefined" || typeof window === "undefined") return;
+  const panel = document.getElementById("index-panel");
+  if (!panel) return;
+  const top = panel.getBoundingClientRect().top + window.scrollY;
+  window.scrollTo({
+    top: Math.max(0, top),
     behavior: prefersReducedMotion() ? "auto" : "smooth",
-    block: "start",
   });
 }
 

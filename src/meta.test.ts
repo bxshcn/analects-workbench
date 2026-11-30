@@ -16,11 +16,11 @@ describe("社交预览元信息", () => {
       /name="twitter:image"[\s\S]*?content="([^"]+)"/,
     )?.[1];
 
-    expect(ogImage).toBe("%SITE_URL%/og-preview-v2.jpg");
+    expect(ogImage).toBe("%SITE_URL%/og-preview.jpg");
     expect(twitterImage).toBe(ogImage);
     expect(html).not.toContain('content="/og-preview.jpg"');
     expect(
-      existsSync(resolve(process.cwd(), "public", "og-preview-v2.jpg")),
+      existsSync(resolve(process.cwd(), "public", "og-preview.jpg")),
     ).toBe(true);
 
     const viteConfig = readFileSync(

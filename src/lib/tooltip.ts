@@ -34,6 +34,20 @@ export interface TooltipPlacementInput {
   hysteresis?: number;
 }
 
+export interface AnchoredTooltipPlacement {
+  left: number;
+  top: number;
+  vertical: TooltipVertical;
+}
+
+export interface AnchoredTooltipPlacementInput {
+  anchor: Pick<DOMRect, "left" | "top" | "right" | "bottom">;
+  size: TooltipSize;
+  viewport: TooltipViewport;
+  gap?: number;
+  margin?: number;
+}
+
 const DEFAULT_GAP = 4;
 const DEFAULT_MARGIN = 6;
 const DEFAULT_HYSTERESIS = 24;
@@ -156,4 +170,38 @@ export function computeTooltipPlacement({
   }
 
   return { left, top, horizontal, vertical };
+}
+
+/**
+ * 计算锚定在某个元素矩形上的浮层位置。
+ *
+ * - 默认放在锚点下方；下方空间不足时翻到上方。
+ * - 水平方向对齐锚点左边缘，并收敛在视口安全边距内。
+ */
+export function computeAnchoredTooltipPlacement({
+  anchor,
+  size,
+  viewport,
+  gap = 8,
+  margin = DEFAULT_MARGIN,
+}: AnchoredTooltipPlacementInput): AnchoredTooltipPlacement {
+  const width = Math.max(0, size.width);
+  const height = Math.max(0, size.height);
+  const belowTop = anchor.bottom + gap;
+  const aboveTop = anchor.top - gap - height;
+  const roomBelow = viewport.height - margin - belowTop;
+  const roomAbove = anchor.top - gap - margin;
+  const vertical: TooltipVertical =
+    roomBelow >= height || roomBelow >= roomAbove ? "below" : "above";
+
+  const maxLeft = Math.max(margin, viewport.width - margin - width);
+  const maxTop = Math.max(margin, viewport.height - margin - height);
+  const left = clamp(anchor.left, margin, maxLeft);
+  const top = clamp(vertical === "below" ? belowTop : aboveTop, margin, maxTop);
+
+  return {
+    left: Math.round(left),
+    top: Math.round(top),
+    vertical,
+  };
 }

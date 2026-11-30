@@ -222,19 +222,28 @@ export function RelationIndex() {
     },
   ];
 
-  const renderCapsule = (item: IndexEdgeItem) => (
-    <Capsule
-      key={item.key}
-      node={item.other}
-      weight={item.edge.weight}
-      hasVerses={item.edge.share_refs.length > 0}
-      core={coreIds.has(item.other.id)}
-      active={isActive(item)}
-      versesReady={versesReady}
-      onNavigate={() => handleNavigate(item)}
-      onQuery={() => handleQuery(item)}
-    />
-  );
+  const renderCapsule = (item: IndexEdgeItem) => {
+    const detail = details?.[item.other.id];
+    return (
+      <Capsule
+        key={item.key}
+        node={item.other}
+        weight={item.edge.weight}
+        hasVerses={item.edge.share_refs.length > 0}
+        core={coreIds.has(item.other.id)}
+        active={isActive(item)}
+        versesReady={versesReady}
+        gloss={detail?.gloss}
+        glossLoading={
+          !detail &&
+          detailsStatus !== "ready" &&
+          detailsStatus !== "error"
+        }
+        onNavigate={() => handleNavigate(item)}
+        onQuery={() => handleQuery(item)}
+      />
+    );
+  };
 
   return (
     <>

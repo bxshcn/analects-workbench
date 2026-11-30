@@ -8,7 +8,7 @@ import {
   WORK_NODE_ID,
 } from "../lib/constants";
 import { computeCoreNodeIds } from "../lib/graph";
-import { useElementSize } from "../hooks/useElementSize";
+import { prefersReducedMotion, useElementSize } from "../hooks/useElementSize";
 import { scrollToGraph } from "../lib/scroll";
 import type { CoreNode } from "../types/data";
 
@@ -57,8 +57,23 @@ export function HistoryBar() {
     const active = container.querySelector<HTMLElement>(
       `[data-history-index="${historyIndex}"]`,
     );
-    if (active) {
-      active.scrollIntoView({ inline: "center", block: "nearest" });
+    if (!active) return;
+
+    // 只滚动历史条自己的横向容器。若使用 scrollIntoView，
+    // 浏览器会连带滚动 window，从首屏点击节点时会打断滚到底部面板的动画。
+    const containerRect = container.getBoundingClientRect();
+    const activeRect = active.getBoundingClientRect();
+    const left =
+      container.scrollLeft +
+      activeRect.left -
+      containerRect.left -
+      (container.clientWidth - activeRect.width) / 2;
+    const behavior: ScrollBehavior = prefersReducedMotion() ? "auto" : "smooth";
+
+    if (typeof container.scrollTo === "function") {
+      container.scrollTo({ left: Math.max(0, left), behavior });
+    } else {
+      container.scrollLeft = Math.max(0, left);
     }
   }, [historyIndex, history.length]);
 
@@ -80,7 +95,7 @@ export function HistoryBar() {
       ref={barRef}
       className="sticky top-0 z-30 border-b border-ink/10 bg-paper/95 shadow-[0_1px_0_rgba(43,43,43,0.04)] backdrop-blur-sm"
     >
-      <div className="mx-auto flex w-full max-w-[1440px] items-center gap-2 px-3 py-2.5 sm:px-6 lg:px-10">
+      <div className="flex w-full items-center gap-2 px-3 py-2.5 sm:px-6 lg:px-10">
         <button
           type="button"
           onClick={() =>
@@ -180,11 +195,11 @@ export function HistoryBar() {
         <button
           type="button"
           onClick={scrollToGraph}
-          aria-label="查看顶部图谱"
-          title="查看顶部图谱（k）"
+          aria-label="查看顶部关系图"
+          title="查看顶部关系图（k）"
           className="hidden min-h-[36px] shrink-0 items-center gap-1 rounded-full border border-ink/15 bg-paper/80 px-3 text-[11px] text-ink-soft shadow-paper backdrop-blur-sm transition-colors hover:border-vermilion/40 hover:text-vermilion lg:inline-flex"
         >
-          图谱
+          关系图
           <ChevronUp size={13} strokeWidth={1.5} aria-hidden />
         </button>
       </div>

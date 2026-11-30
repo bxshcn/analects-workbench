@@ -6,7 +6,7 @@ export default defineConfig(({ mode }) => {
   const siteUrl = (
     process.env.VITE_SITE_URL ||
     env.VITE_SITE_URL ||
-    "https://analects.bxshcn.workers.dev"
+    "https://analects.bxshcn.online"
   ).replace(/\/$/, "");
 
   return {
