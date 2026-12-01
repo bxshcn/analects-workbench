@@ -41,6 +41,28 @@ export interface IndexScrollRequest {
   nonce: number;
 }
 
+/**
+ * 小屏关系索引的视图快照。
+ * 小屏下索引以页签形式挂在文档流里，切到"档案/章句"会整棵卸载，
+ * 滚动位置与展开状态都会丢失；离开时记下快照，回到索引时据此还原。
+ */
+export interface IndexViewSnapshot {
+  /** 记录时的锚点；锚点变化说明索引内容已换，快照作废。 */
+  anchorId: string;
+  /** 内容指纹；数据在后台补齐后索引高度会变，指纹不符只能降级到语义锚点。 */
+  signature: string;
+  /** 语义锚点：吸顶线下方最靠后的分组 DOM id。 */
+  groupId: string | null;
+  /** 该分组顶边相对吸顶线的偏移（一般 ≤ 0）。 */
+  residual: number;
+  /** 索引卡片顶边相对视口的偏移，用于像素级还原。 */
+  sectionTop: number;
+  /** 每个关系分组已展示的条数（ExpandableGroup 的 visible）。 */
+  groupsVisible: Record<string, number>;
+  /** 典籍出处中已展开的篇号（SourceVerseList 的 expanded）。 */
+  sourceChapters: number[];
+}
+
 export interface PackageState<T> {
   status: LoadStatus;
   data: T | null;
@@ -87,6 +109,7 @@ export interface AnalectsState {
   toast: ToastMessage | null;
   hydrated: boolean;
   indexScroll: IndexScrollRequest | null;
+  indexView: IndexViewSnapshot | null;
 }
 
 export interface AnchorOptions {
@@ -117,6 +140,7 @@ export interface AnalectsActions {
   setBottomPane: (pane: BottomPane) => void;
   requestIndexScroll: (target: IndexScrollTarget) => void;
   consumeIndexScroll: (nonce: number) => void;
+  saveIndexView: (snapshot: IndexViewSnapshot) => void;
   showToast: (message: string, kind?: ToastKind) => void;
   dismissToast: () => void;
   dismissExtendedExploration: () => void;
@@ -204,6 +228,7 @@ const initialState: AnalectsState = {
   toast: null,
   hydrated: false,
   indexScroll: null,
+  indexView: null,
 };
 
 
@@ -465,6 +490,8 @@ export const useAnalectsStore = create<AnalectsStore>((set, get) => {
       const current = get().indexScroll;
       if (current && current.nonce === nonce) set({ indexScroll: null });
     },
+
+    saveIndexView: (snapshot) => set({ indexView: snapshot }),
 
     showToast: (message, kind = "notice") =>
       set({ toast: { id: ++toastCounter, kind, message } }),

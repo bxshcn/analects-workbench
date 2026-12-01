@@ -1,5 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { scrollToIndexPanel } from "./scroll";
+import {
+  measureIndexTopAnchor,
+  mobileIndexStickyLine,
+  readCssPx,
+  scrollToIndexPanel,
+} from "./scroll";
 
 describe("scrollToIndexPanel", () => {
   afterEach(() => {
@@ -36,5 +41,76 @@ describe("scrollToIndexPanel", () => {
 
     expect(scrollTo).toHaveBeenCalledWith({ top: 600, behavior: "auto" });
     window.scrollTo = originalScrollTo;
+  });
+});
+
+describe("readCssPx", () => {
+  it("变量缺失时返回回退值", () => {
+    expect(readCssPx("--history-h-missing", 56)).toBe(56);
+  });
+});
+
+describe("mobileIndexStickyLine", () => {
+  it("累加历史条、页签条与快捷跳转条的高度", () => {
+    // jsdom 没有布局，取回退值 56 + 52。
+    expect(mobileIndexStickyLine(60)).toBe(168);
+    expect(mobileIndexStickyLine(-10)).toBe(108);
+  });
+});
+
+describe("measureIndexTopAnchor", () => {
+  afterEach(() => {
+    document.body.innerHTML = "";
+    vi.restoreAllMocks();
+  });
+
+  const rect = (top: number): DOMRect => ({ top }) as DOMRect;
+
+  function mountGroup(id: string, top: number): HTMLElement {
+    const group = document.createElement("section");
+    group.id = id;
+    vi.spyOn(group, "getBoundingClientRect").mockReturnValue(rect(top));
+    document.body.appendChild(group);
+    return group;
+  }
+
+  it("取吸顶线下方最靠后的分组，并记录残余偏移", () => {
+    const section = document.createElement("section");
+    document.body.appendChild(section);
+    section.append(
+      mountGroup("relation-group-out-PRAISES", -420),
+      mountGroup("relation-group-out-ADVOCATES", -120),
+      mountGroup("relation-group-source", 220),
+    );
+
+    expect(measureIndexTopAnchor(section, 10)).toEqual({
+      groupId: "relation-group-out-ADVOCATES",
+      residual: -130,
+    });
+  });
+
+  it("尚未滚过任何分组时返回空锚点", () => {
+    const section = document.createElement("section");
+    document.body.appendChild(section);
+    section.append(
+      mountGroup("relation-group-out-PRAISES", 120),
+      mountGroup("relation-group-source", 260),
+    );
+
+    expect(measureIndexTopAnchor(section, 10)).toEqual({
+      groupId: null,
+      residual: 0,
+    });
+  });
+
+  it("分组顶边正好压在吸顶线上时视为已滚过", () => {
+    const section = document.createElement("section");
+    document.body.appendChild(section);
+    section.append(mountGroup("relation-group-out-PRAISES", 10));
+
+    expect(measureIndexTopAnchor(section, 10)).toEqual({
+      groupId: "relation-group-out-PRAISES",
+      residual: 0,
+    });
   });
 });

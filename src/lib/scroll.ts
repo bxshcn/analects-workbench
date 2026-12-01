@@ -99,3 +99,51 @@ export function indexScrollRunway(id: string): number {
 
   return Math.max(0, Math.ceil(visibleHeight - remaining));
 }
+
+/** 读取根元素上的 CSS 像素变量，缺失或非法时返回回退值。 */
+export function readCssPx(name: string, fallback: number): number {
+  if (typeof window === "undefined") return fallback;
+  const raw = window
+    .getComputedStyle(document.documentElement)
+    .getPropertyValue(name);
+  const value = Number.parseFloat(raw);
+  return Number.isFinite(value) ? value : fallback;
+}
+
+/**
+ * 小屏索引的吸顶线：历史条 + 页签条 + 关系快捷跳转条。
+ * 快捷条高度由调用方测量；未挂载时传 0。
+ * 注意不能用各分组自己的 scroll-mt 代替：那里用的是固定的 4rem 估算。
+ */
+export function mobileIndexStickyLine(navHeight: number): number {
+  return (
+    readCssPx("--history-h", 56) +
+    readCssPx("--mobile-tabs-h", 52) +
+    Math.max(0, navHeight)
+  );
+}
+
+export interface IndexTopAnchor {
+  groupId: string | null;
+  residual: number;
+}
+
+/**
+ * 找出吸顶线下方最靠后的分组，并记录它相对吸顶线的偏移。
+ * 分组顺序即 DOM 顺序（关系组 → 共现占位 → 典籍出处）。
+ */
+export function measureIndexTopAnchor(
+  section: HTMLElement,
+  line: number,
+): IndexTopAnchor {
+  let groupId: string | null = null;
+  let residual = 0;
+  for (const group of section.querySelectorAll<HTMLElement>("section[id]")) {
+    const top = group.getBoundingClientRect().top;
+    if (top <= line) {
+      groupId = group.id;
+      residual = Math.round(top - line);
+    }
+  }
+  return { groupId, residual };
+}

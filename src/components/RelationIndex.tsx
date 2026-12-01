@@ -1,7 +1,18 @@
-import { useCallback, useEffect, useMemo, useRef } from "react";
-import { BookOpen, Loader2, RefreshCw, X } from "lucide-react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+} from "react";
+import { BookOpen, Loader2, RefreshCw } from "lucide-react";
 import { Capsule } from "./Capsule";
-import { ExpandableGroup, GroupHeader, SourceVerseList } from "./IndexGroups";
+import {
+  DEFAULT_GROUP_VISIBLE,
+  ExpandableGroup,
+  GroupHeader,
+  SourceVerseList,
+} from "./IndexGroups";
 import { useAnchorNode } from "./NodeProfile";
 import { useAnalectsStore } from "../store/analectsStore";
 import {
@@ -12,8 +23,22 @@ import {
   type IndexEdgeItem,
 } from "../lib/graph";
 import { prefersReducedMotion } from "../hooks/useElementSize";
-import { indexScrollRunway, scrollIndexToTop } from "../lib/scroll";
+import { useMediaQuery } from "../hooks/useMediaQuery";
+import {
+  indexScrollRunway,
+  measureIndexTopAnchor,
+  mobileIndexStickyLine,
+  scrollToIndexPanel,
+  scrollIndexToTop,
+} from "../lib/scroll";
 import type { CoreNode } from "../types/data";
+
+/** 小屏索引的采样结果：像素偏移 + 语义锚点。 */
+interface IndexViewSample {
+  sectionTop: number;
+  groupId: string | null;
+  residual: number;
+}
 
 export function RelationIndex() {
   {/* 
@@ -32,6 +57,8 @@ export function RelationIndex() {
     retryBackground: 用于重试后台数据加载的函数。
     indexScroll: 索引滚动目标状态，包含目标位置和唯一标识符。
     consumeIndexScroll: 用于消费索引滚动目标的函数。
+    indexView: 小屏索引的视图快照，切走页签再回来时据此还原位置与展开状态。
+    saveIndexView: 用于保存视图快照的函数。
   */}
   const anchorId = useAnalectsStore((state) => state.anchorId);
   const core = useAnalectsStore((state) => state.data.core.data);
@@ -52,7 +79,14 @@ export function RelationIndex() {
     (state) => state.consumeIndexScroll,
   );
   const { node, detailsLoading } = useAnchorNode();
+  const indexView = useAnalectsStore((state) => state.indexView);
+  const saveIndexView = useAnalectsStore((state) => state.saveIndexView);
+  const isDesktop = useMediaQuery("(min-width: 1024px)");
   const runwayRef = useRef<HTMLDivElement | null>(null);
+  const sectionRef = useRef<HTMLElement | null>(null);
+  const navRef = useRef<HTMLElement | null>(null);
+  const sampledRef = useRef<IndexViewSample | null>(null);
+  const restoredRef = useRef(false);
 
   const setRunwayHeight = useCallback((value: number) => {
     const spacer = runwayRef.current;
@@ -106,6 +140,45 @@ export function RelationIndex() {
     );
   }, [node, verseState.data]);
 
+  // 内容指纹：后台数据补齐会改变索引高度，指纹不符时像素级还原失效。
+  const signature = useMemo(
+    () =>
+      [
+        ...groups.map((group) => `${group.key}:${group.items.length}`),
+        `source:${sourceVerses.length}`,
+        `details:${detailsStatus}`,
+        `co:${coState.status}`,
+        `verses:${verseState.status}`,
+      ].join("|"),
+    [
+      coState.status,
+      detailsStatus,
+      groups,
+      sourceVerses.length,
+      verseState.status,
+    ],
+  );
+
+  // 只在锚点一致时才允许还原：跳到别的节点后，旧位置对新索引没有意义。
+  // 快照不做"消费"处理，而是在每次离开时覆盖，因此同一停留里反复切页签
+  // 仍能回到同一处；显式 indexScroll 到来时则只记录一次、不再回头还原。
+  const restoreCandidate = useMemo(() => {
+    if (isDesktop || !indexView || !anchorId) return null;
+    return indexView.anchorId === anchorId ? indexView : null;
+  }, [anchorId, indexView, isDesktop]);
+
+  const visibleByKeyRef = useRef<Record<string, number>>(
+    restoreCandidate?.groupsVisible ?? {},
+  );
+  const sourceChaptersRef = useRef<number[]>(
+    restoreCandidate?.sourceChapters ?? [],
+  );
+  const latestRef = useRef({ anchorId, signature, isDesktop });
+
+  useEffect(() => {
+    latestRef.current = { anchorId, signature, isDesktop };
+  });
+
   const handleNavigate = (item: IndexEdgeItem) => {
     navigate(item.other.id, { origin: "index" });
   };
@@ -134,6 +207,125 @@ export function RelationIndex() {
     setRunwayHeight(0);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [anchorId, setRunwayHeight]);
+
+  const sampleNow = useCallback(() => {
+    const section = sectionRef.current;
+    if (!section) return;
+    const rect = section.getBoundingClientRect();
+    if (rect.height <= 0) return;
+    const line = mobileIndexStickyLine(
+      navRef.current?.getBoundingClientRect().height ?? 0,
+    );
+    const anchor = measureIndexTopAnchor(section, line);
+    sampledRef.current = {
+      sectionTop: Math.round(rect.top),
+      groupId: anchor.groupId,
+      residual: anchor.residual,
+    };
+  }, []);
+
+  // 小屏索引跟随文档滚动，没有独立容器可以保存位置；
+  // 挂载期间按帧节流采样，卸载时再写入 store。
+  useEffect(() => {
+    if (isDesktop || !anchorId) return;
+    let frame = 0;
+    const schedule = () => {
+      if (frame) return;
+      frame = window.requestAnimationFrame(() => {
+        frame = 0;
+        sampleNow();
+      });
+    };
+    sampleNow();
+    window.addEventListener("scroll", schedule, { passive: true });
+    window.addEventListener("resize", schedule);
+    return () => {
+      window.removeEventListener("scroll", schedule);
+      window.removeEventListener("resize", schedule);
+      if (frame) window.cancelAnimationFrame(frame);
+    };
+  }, [anchorId, isDesktop, sampleNow]);
+
+  useLayoutEffect(() => {
+    return () => {
+      const latest = latestRef.current;
+      if (latest.isDesktop || !latest.anchorId) return;
+      // layout effect 的 cleanup 先于 DOM 摘除，尽量按当前布局重测；
+      // 测不到（高度为 0）时退回最后一帧的采样值。
+      sampleNow();
+      const sample = sampledRef.current;
+      if (!sample) return;
+      saveIndexView({
+        anchorId: latest.anchorId,
+        signature: latest.signature,
+        groupId: sample.groupId,
+        residual: sample.residual,
+        sectionTop: sample.sectionTop,
+        groupsVisible: { ...visibleByKeyRef.current },
+        sourceChapters: [...sourceChaptersRef.current],
+      });
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // 显式跳转（图谱发来的 indexScroll）优先于视图记忆。
+  useEffect(() => {
+    if (restoredRef.current) return;
+    if (isDesktop || !anchorId) return;
+    if (indexScroll) {
+      restoredRef.current = true;
+      return;
+    }
+    const snapshot = restoreCandidate;
+    if (!snapshot) return;
+    restoredRef.current = true;
+
+    const signatureMatches = snapshot.signature === signature;
+    const targetGroup = snapshot.groupId
+      ? document.getElementById(snapshot.groupId)
+      : null;
+    const behavior: ScrollBehavior = prefersReducedMotion() ? "auto" : "smooth";
+
+    // 末尾分组要靠 runway 才能滚到吸顶线下，先补足再定位。
+    setRunwayHeight(0);
+    if (snapshot.groupId) setRunwayHeight(indexScrollRunway(snapshot.groupId));
+
+    window.requestAnimationFrame(() => {
+      window.requestAnimationFrame(() => {
+        const section = sectionRef.current;
+        if (!section) return;
+        if (signatureMatches) {
+          const target =
+            window.scrollY +
+            section.getBoundingClientRect().top -
+            snapshot.sectionTop;
+          window.scrollTo({ top: Math.max(0, Math.round(target)), behavior });
+        } else if (targetGroup) {
+          const line = mobileIndexStickyLine(
+            navRef.current?.getBoundingClientRect().height ?? 0,
+          );
+          const target =
+            window.scrollY +
+            targetGroup.getBoundingClientRect().top -
+            line -
+            snapshot.residual;
+          window.scrollTo({ top: Math.max(0, Math.round(target)), behavior });
+        } else {
+          scrollToIndexPanel();
+          return;
+        }
+        window.requestAnimationFrame(sampleNow);
+      });
+    });
+  }, [
+    anchorId,
+    indexScroll,
+    isDesktop,
+    restoreCandidate,
+    sampleNow,
+    setRunwayHeight,
+    signature,
+  ]);
 
   // 图谱中的节点/关系选择会把滚动目标写入 store；右侧索引在此消费。
   // 移动端索引页签尚未挂载时请求会保留，等挂载后再执行。
@@ -216,6 +408,7 @@ export function RelationIndex() {
   return (
     <>
       <section
+      ref={sectionRef}
       className="rounded-lg border border-ink/10 bg-white/70 p-4 shadow-paper sm:p-5"
       aria-label="关系索引"
     >
@@ -227,6 +420,7 @@ export function RelationIndex() {
       </div>
 
       <nav
+        ref={navRef}
         className="sticky top-[calc(var(--history-h,3.5rem)+var(--mobile-tabs-h,3.25rem))] z-20 -mx-4 mt-3 border-b border-ink/10 bg-paper/95 px-4 py-2 backdrop-blur-sm sm:-mx-5 sm:px-5 lg:top-0"
         aria-label="关系快捷跳转"
       >
@@ -256,6 +450,12 @@ export function RelationIndex() {
             title={group.title}
             items={group.items}
             render={renderCapsule}
+            initialVisible={
+              visibleByKeyRef.current[group.key] ?? DEFAULT_GROUP_VISIBLE
+            }
+            onVisibleChange={(value) => {
+              visibleByKeyRef.current[group.key] = value;
+            }}
           />
         ))}
 
@@ -341,6 +541,11 @@ export function RelationIndex() {
               verses={sourceVerses}
               readingCode={readingCode}
               onRead={handleReadVerse}
+              initialExpanded={restoreCandidate?.sourceChapters}
+              autoExpandReading={!restoreCandidate}
+              onExpandedChange={(chapters) => {
+                sourceChaptersRef.current = chapters;
+              }}
             />
           )}
         </section>

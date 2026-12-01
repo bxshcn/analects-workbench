@@ -63,6 +63,7 @@ function reset(): void {
     toast: null,
     hydrated: true,
     indexScroll: null,
+    indexView: null,
   });
 }
 
@@ -195,5 +196,28 @@ describe("useAnalectsStore", () => {
 
     consumeIndexScroll(secondNonce);
     expect(useAnalectsStore.getState().indexScroll).toBeNull();
+  });
+
+  it("保存索引视图快照，供小屏切回索引时还原", () => {
+    const { saveIndexView } = useAnalectsStore.getState();
+    saveIndexView({
+      anchorId: "per-a",
+      signature: "out:PRAISES:1|source:0",
+      groupId: "relation-group-out-PRAISES",
+      residual: -24,
+      sectionTop: -320,
+      groupsVisible: { "out:PRAISES": 65 },
+      sourceChapters: [1],
+    });
+
+    expect(useAnalectsStore.getState().indexView).toEqual({
+      anchorId: "per-a",
+      signature: "out:PRAISES:1|source:0",
+      groupId: "relation-group-out-PRAISES",
+      residual: -24,
+      sectionTop: -320,
+      groupsVisible: { "out:PRAISES": 65 },
+      sourceChapters: [1],
+    });
   });
 });
