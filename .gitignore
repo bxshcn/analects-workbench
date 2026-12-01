@@ -43,3 +43,11 @@ Thumbs.db
 .vscode/
 *.swp
 *~
+
+# 技能
+.clinerules/
+
+# 其他
+DEEPWIKI_ARCHITECTURE.md
+*.docx
+*.pdf

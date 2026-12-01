@@ -90,6 +90,7 @@ export function SourceVerseList({
   readingCode: string | null;
   onRead: (code: string) => void;
 }) {
+  /* 当verses发生改变时，对其按章进行分组并排序（包括章本身和其中章句的顺序） */
   const groups = useMemo(() => {
     const map = new Map<
       number,
@@ -109,16 +110,18 @@ export function SourceVerseList({
     );
   }, [verses]);
 
-  const signature = verses.map((verse) => verse.code).join("|");
+  //const signature = verses.map((verse) => verse.code).join("|");
   const [expanded, setExpanded] = useState<Set<number>>(new Set());
 
+  /*
+  节数不超过 3 的篇章默认展开；超过 3 的篇章默认只展开第一篇。
   useEffect(() => {
     const initial =
       groups.length <= 3
         ? groups.map((group) => group.chapter_num)
         : groups.slice(0, 1).map((group) => group.chapter_num);
     setExpanded(new Set(initial));
-  }, [signature, groups]);
+  }, [signature, groups]); */
 
   useEffect(() => {
     if (!readingCode) return;

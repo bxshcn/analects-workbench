@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import { BookOpen, Loader2, RefreshCw, X } from "lucide-react";
 import { Capsule } from "./Capsule";
 import { ExpandableGroup, GroupHeader, SourceVerseList } from "./IndexGroups";
@@ -15,17 +15,31 @@ import { prefersReducedMotion } from "../hooks/useElementSize";
 import { indexScrollRunway, scrollIndexToTop } from "../lib/scroll";
 import type { CoreNode } from "../types/data";
 
-interface ScrollHintState {
-  direction: "up" | "down";
-}
-
 export function RelationIndex() {
+  {/* 
+    anchorId: 当前锚点节点的 ID，可能为 null。 
+    core: 核心图谱数据，包含节点和边。
+    details: 节点详情数据，包含节点的注释、译文等信息。
+    coState: 共现关系数据，包含节点之间的共现边。“共现”
+    detailsStatus: 节点详情数据的加载状态，可能为 "loading"、"ready" 或 "error"。
+    verseState: 章句数据，包含节点对应的章句信息。“典籍出处”
+    query: 当前查询状态，包含锚点、目标节点、关系类型等信息。
+    readingCode: 当前正在阅读的章句代码，可能为 null。
+    navigate: 用于导航到指定节点的函数。
+    setQuery: 用于设置查询状态的函数。
+    setReadingCode: 用于设置当前阅读章句代码的函数。
+    setBottomPane: 用于设置底部面板显示内容的函数。
+    retryBackground: 用于重试后台数据加载的函数。
+    indexScroll: 索引滚动目标状态，包含目标位置和唯一标识符。
+    consumeIndexScroll: 用于消费索引滚动目标的函数。
+  */}
   const anchorId = useAnalectsStore((state) => state.anchorId);
   const core = useAnalectsStore((state) => state.data.core.data);
   const details = useAnalectsStore((state) => state.data.details.data);
   const coState = useAnalectsStore((state) => state.data.coEdges);
   const detailsStatus = useAnalectsStore((state) => state.data.details.status);
   const verseState = useAnalectsStore((state) => state.data.verses);
+  
   const query = useAnalectsStore((state) => state.query);
   const readingCode = useAnalectsStore((state) => state.readingCode);
   const navigate = useAnalectsStore((state) => state.anchorNode);
@@ -38,9 +52,6 @@ export function RelationIndex() {
     (state) => state.consumeIndexScroll,
   );
   const { node, detailsLoading } = useAnchorNode();
-  const [hint, setHint] = useState<ScrollHintState | null>(null);
-  const hintTimer = useRef<number | null>(null);
-  const detectTimer = useRef<number | null>(null);
   const runwayRef = useRef<HTMLDivElement | null>(null);
 
   const setRunwayHeight = useCallback((value: number) => {
@@ -112,7 +123,6 @@ export function RelationIndex() {
       origin: "capsule",
     });
     setBottomPane("verses");
-    scheduleScrollHint();
   };
 
   const handleReadVerse = (code: string) => {
@@ -120,50 +130,8 @@ export function RelationIndex() {
     setBottomPane("verses");
   };
 
-  const clearHintTimer = () => {
-    if (hintTimer.current !== null) {
-      window.clearTimeout(hintTimer.current);
-      hintTimer.current = null;
-    }
-    if (detectTimer.current !== null) {
-      window.clearTimeout(detectTimer.current);
-      detectTimer.current = null;
-    }
-  };
-
-  const scheduleScrollHint = () => {
-    clearHintTimer();
-    setHint(null);
-    detectTimer.current = window.setTimeout(() => {
-      detectTimer.current = null;
-      const target = document.getElementById("verse-research");
-      if (!target) return;
-      const rect = target.getBoundingClientRect();
-      const above = rect.bottom <= 120;
-      const below = rect.top >= window.innerHeight - 120;
-      if (!above && !below) return;
-      setHint({ direction: above ? "up" : "down" });
-      hintTimer.current = window.setTimeout(() => setHint(null), 3200);
-    }, 90);
-  };
-
-  const scrollToResearch = () => {
-    const target = document.getElementById("verse-research");
-    if (target) {
-      target.scrollIntoView({
-        behavior: prefersReducedMotion() ? "auto" : "smooth",
-        block: "start",
-      });
-    }
-    clearHintTimer();
-    setHint(null);
-  };
-
   useEffect(() => {
-    clearHintTimer();
-    setHint(null);
     setRunwayHeight(0);
-    return clearHintTimer;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [anchorId, setRunwayHeight]);
 
@@ -388,40 +356,6 @@ export function RelationIndex() {
       <div ref={runwayRef} aria-hidden style={{ height: 0 }} />
     </section>
 
-      {hint ? (
-        <div
-          className="hint-blink fixed inset-x-0 bottom-0 z-50 border-t border-vermilion/40 bg-vermilion px-4 py-2.5 text-paper shadow-[0_-6px_24px_rgba(43,43,43,0.18)]"
-          role="status"
-          aria-live="polite"
-        >
-          <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-2">
-            <p className="text-xs">
-              章句已更新，但内容在当前窗口
-              {hint.direction === "up" ? "上方" : "下方"}。
-            </p>
-            <div className="flex items-center gap-3">
-              <button
-                type="button"
-                onClick={scrollToResearch}
-                className="rounded-full border border-paper/50 px-3 py-1 text-[11px] transition-colors hover:bg-paper/10"
-              >
-                查看章句
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  clearHintTimer();
-                  setHint(null);
-                }}
-                aria-label="关闭章句提示"
-                className="grid h-6 w-6 place-items-center rounded-full text-paper/80 transition-colors hover:bg-paper/10 hover:text-paper"
-              >
-                <X size={14} strokeWidth={1.5} aria-hidden />
-              </button>
-            </div>
-          </div>
-        </div>
-      ) : null}
     </>
   );
 }

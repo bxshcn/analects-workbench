@@ -12,8 +12,8 @@ import { WORK_NODE_ID } from "../lib/constants";
 
 const TABS: Array<{ key: BottomPane; label: string }> = [
   { key: "profile", label: "档案" },
-  { key: "relations", label: "索引" },
   { key: "verses", label: "章句" },
+  { key: "relations", label: "索引" },
 ];
 
 export function BottomPanel() {
