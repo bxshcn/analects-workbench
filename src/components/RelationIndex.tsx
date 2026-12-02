@@ -1,7 +1,6 @@
 import {
   useCallback,
   useEffect,
-  useLayoutEffect,
   useMemo,
   useRef,
 } from "react";
@@ -25,28 +24,19 @@ import {
 import { prefersReducedMotion } from "../hooks/useElementSize";
 import { useMediaQuery } from "../hooks/useMediaQuery";
 import {
+  useIndexViewMemory,
+  useRestorableIndexView,
+} from "../hooks/useIndexViewMemory";
+import {
   indexScrollRunway,
-  measureIndexTopAnchor,
   mobileIndexStickyLine,
-  scrollToIndexPanel,
   scrollIndexToTop,
 } from "../lib/scroll";
 import type { CoreNode } from "../types/data";
 
-/** 小屏索引的采样结果：像素偏移 + 语义锚点。 */
-interface IndexViewSample {
-  sectionTop: number;
-  groupId: string | null;
-  residual: number;
-}
-
 export function RelationIndex() {
   {/* 
     anchorId: 当前锚点节点的 ID，可能为 null。 
-    core: 核心图谱数据，包含节点和边。
-    details: 节点详情数据，包含节点的注释、译文等信息。
-    coState: 共现关系数据，包含节点之间的共现边。“共现”
-    detailsStatus: 节点详情数据的加载状态，可能为 "loading"、"ready" 或 "error"。
     verseState: 章句数据，包含节点对应的章句信息。“典籍出处”
     query: 当前查询状态，包含锚点、目标节点、关系类型等信息。
     readingCode: 当前正在阅读的章句代码，可能为 null。
@@ -54,11 +44,6 @@ export function RelationIndex() {
     setQuery: 用于设置查询状态的函数。
     setReadingCode: 用于设置当前阅读章句代码的函数。
     setBottomPane: 用于设置底部面板显示内容的函数。
-    retryBackground: 用于重试后台数据加载的函数。
-    indexScroll: 索引滚动目标状态，包含目标位置和唯一标识符。
-    consumeIndexScroll: 用于消费索引滚动目标的函数。
-    indexView: 小屏索引的视图快照，切走页签再回来时据此还原位置与展开状态。
-    saveIndexView: 用于保存视图快照的函数。
   */}
   const anchorId = useAnalectsStore((state) => state.anchorId);
   const core = useAnalectsStore((state) => state.data.core.data);
@@ -79,14 +64,10 @@ export function RelationIndex() {
     (state) => state.consumeIndexScroll,
   );
   const { node, detailsLoading } = useAnchorNode();
-  const indexView = useAnalectsStore((state) => state.indexView);
-  const saveIndexView = useAnalectsStore((state) => state.saveIndexView);
   const isDesktop = useMediaQuery("(min-width: 1024px)");
   const runwayRef = useRef<HTMLDivElement | null>(null);
   const sectionRef = useRef<HTMLElement | null>(null);
   const navRef = useRef<HTMLElement | null>(null);
-  const sampledRef = useRef<IndexViewSample | null>(null);
-  const restoredRef = useRef(false);
 
   const setRunwayHeight = useCallback((value: number) => {
     const spacer = runwayRef.current;
@@ -159,31 +140,56 @@ export function RelationIndex() {
     ],
   );
 
-  // 只在锚点一致时才允许还原：跳到别的节点后，旧位置对新索引没有意义。
+  // 小屏索引的视图记忆：采样滚动位置、离开前落盘、回来时还原。
+  // 桌面端位置由 #index-index-scroll 容器保存，hook 内会自动停用。
+  const restoreCandidate = useRestorableIndexView<"relations">({
+    pane: "relations",
+    anchorId,
+    isDesktop,
+  });
+
+  const { captureView } = useIndexViewMemory<"relations">({
+    snapshot: restoreCandidate,
+    anchorId,
+    isDesktop,
+    sectionRef,
+    getSignature: () => signature,
+    getStickyLine: () =>
+      mobileIndexStickyLine(navRef.current?.getBoundingClientRect().height ?? 0),
+    buildSnapshot: (sample, meta) => ({
+      pane: "relations",
+      anchorId: meta.anchorId,
+      signature: meta.signature,
+      groupId: sample.groupId,
+      residual: sample.residual,
+      sectionTop: sample.sectionTop,
+      groupsVisible: { ...visibleByKeyRef.current },
+      sourceChapters: [...sourceChaptersRef.current],
+    }),
+    applyRunway: (groupId) => {
+      // 先清空旧余量再测量，避免上一次跳转的 runway 干扰本次计算。
+      setRunwayHeight(0);
+      if (groupId) setRunwayHeight(indexScrollRunway(groupId));
+    },
+    explicitRequest: indexScroll !== null,
+  });
+
   // 快照不做"消费"处理，而是在每次离开时覆盖，因此同一停留里反复切页签
   // 仍能回到同一处；显式 indexScroll 到来时则只记录一次、不再回头还原。
-  const restoreCandidate = useMemo(() => {
-    if (isDesktop || !indexView || !anchorId) return null;
-    return indexView.anchorId === anchorId ? indexView : null;
-  }, [anchorId, indexView, isDesktop]);
-
   const visibleByKeyRef = useRef<Record<string, number>>(
     restoreCandidate?.groupsVisible ?? {},
   );
   const sourceChaptersRef = useRef<number[]>(
     restoreCandidate?.sourceChapters ?? [],
   );
-  const latestRef = useRef({ anchorId, signature, isDesktop });
-
-  useEffect(() => {
-    latestRef.current = { anchorId, signature, isDesktop };
-  });
 
   const handleNavigate = (item: IndexEdgeItem) => {
+    captureView();
     navigate(item.other.id, { origin: "index" });
   };
 
   const handleQuery = (item: IndexEdgeItem) => {
+    captureView();
     const direction =
       item.direction === "out" || item.direction === "in" ? item.direction : null;
     setQuery({
@@ -199,6 +205,7 @@ export function RelationIndex() {
   };
 
   const handleReadVerse = (code: string) => {
+    captureView();
     setReadingCode(code);
     setBottomPane("verses");
   };
@@ -207,125 +214,6 @@ export function RelationIndex() {
     setRunwayHeight(0);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [anchorId, setRunwayHeight]);
-
-  const sampleNow = useCallback(() => {
-    const section = sectionRef.current;
-    if (!section) return;
-    const rect = section.getBoundingClientRect();
-    if (rect.height <= 0) return;
-    const line = mobileIndexStickyLine(
-      navRef.current?.getBoundingClientRect().height ?? 0,
-    );
-    const anchor = measureIndexTopAnchor(section, line);
-    sampledRef.current = {
-      sectionTop: Math.round(rect.top),
-      groupId: anchor.groupId,
-      residual: anchor.residual,
-    };
-  }, []);
-
-  // 小屏索引跟随文档滚动，没有独立容器可以保存位置；
-  // 挂载期间按帧节流采样，卸载时再写入 store。
-  useEffect(() => {
-    if (isDesktop || !anchorId) return;
-    let frame = 0;
-    const schedule = () => {
-      if (frame) return;
-      frame = window.requestAnimationFrame(() => {
-        frame = 0;
-        sampleNow();
-      });
-    };
-    sampleNow();
-    window.addEventListener("scroll", schedule, { passive: true });
-    window.addEventListener("resize", schedule);
-    return () => {
-      window.removeEventListener("scroll", schedule);
-      window.removeEventListener("resize", schedule);
-      if (frame) window.cancelAnimationFrame(frame);
-    };
-  }, [anchorId, isDesktop, sampleNow]);
-
-  useLayoutEffect(() => {
-    return () => {
-      const latest = latestRef.current;
-      if (latest.isDesktop || !latest.anchorId) return;
-      // layout effect 的 cleanup 先于 DOM 摘除，尽量按当前布局重测；
-      // 测不到（高度为 0）时退回最后一帧的采样值。
-      sampleNow();
-      const sample = sampledRef.current;
-      if (!sample) return;
-      saveIndexView({
-        anchorId: latest.anchorId,
-        signature: latest.signature,
-        groupId: sample.groupId,
-        residual: sample.residual,
-        sectionTop: sample.sectionTop,
-        groupsVisible: { ...visibleByKeyRef.current },
-        sourceChapters: [...sourceChaptersRef.current],
-      });
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  // 显式跳转（图谱发来的 indexScroll）优先于视图记忆。
-  useEffect(() => {
-    if (restoredRef.current) return;
-    if (isDesktop || !anchorId) return;
-    if (indexScroll) {
-      restoredRef.current = true;
-      return;
-    }
-    const snapshot = restoreCandidate;
-    if (!snapshot) return;
-    restoredRef.current = true;
-
-    const signatureMatches = snapshot.signature === signature;
-    const targetGroup = snapshot.groupId
-      ? document.getElementById(snapshot.groupId)
-      : null;
-    const behavior: ScrollBehavior = prefersReducedMotion() ? "auto" : "smooth";
-
-    // 末尾分组要靠 runway 才能滚到吸顶线下，先补足再定位。
-    setRunwayHeight(0);
-    if (snapshot.groupId) setRunwayHeight(indexScrollRunway(snapshot.groupId));
-
-    window.requestAnimationFrame(() => {
-      window.requestAnimationFrame(() => {
-        const section = sectionRef.current;
-        if (!section) return;
-        if (signatureMatches) {
-          const target =
-            window.scrollY +
-            section.getBoundingClientRect().top -
-            snapshot.sectionTop;
-          window.scrollTo({ top: Math.max(0, Math.round(target)), behavior });
-        } else if (targetGroup) {
-          const line = mobileIndexStickyLine(
-            navRef.current?.getBoundingClientRect().height ?? 0,
-          );
-          const target =
-            window.scrollY +
-            targetGroup.getBoundingClientRect().top -
-            line -
-            snapshot.residual;
-          window.scrollTo({ top: Math.max(0, Math.round(target)), behavior });
-        } else {
-          scrollToIndexPanel();
-          return;
-        }
-        window.requestAnimationFrame(sampleNow);
-      });
-    });
-  }, [
-    anchorId,
-    indexScroll,
-    isDesktop,
-    restoreCandidate,
-    sampleNow,
-    setRunwayHeight,
-    signature,
-  ]);
 
   // 图谱中的节点/关系选择会把滚动目标写入 store；右侧索引在此消费。
   // 移动端索引页签尚未挂载时请求会保留，等挂载后再执行。

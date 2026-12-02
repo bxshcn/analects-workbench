@@ -201,6 +201,7 @@ describe("useAnalectsStore", () => {
   it("保存索引视图快照，供小屏切回索引时还原", () => {
     const { saveIndexView } = useAnalectsStore.getState();
     saveIndexView({
+      pane: "relations",
       anchorId: "per-a",
       signature: "out:PRAISES:1|source:0",
       groupId: "relation-group-out-PRAISES",
@@ -211,6 +212,7 @@ describe("useAnalectsStore", () => {
     });
 
     expect(useAnalectsStore.getState().indexView).toEqual({
+      pane: "relations",
       anchorId: "per-a",
       signature: "out:PRAISES:1|source:0",
       groupId: "relation-group-out-PRAISES",

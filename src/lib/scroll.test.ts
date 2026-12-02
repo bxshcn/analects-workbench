@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  measureIndexSection,
   measureIndexTopAnchor,
   mobileIndexStickyLine,
   readCssPx,
@@ -111,6 +112,45 @@ describe("measureIndexTopAnchor", () => {
     expect(measureIndexTopAnchor(section, 10)).toEqual({
       groupId: "relation-group-out-PRAISES",
       residual: 0,
+    });
+  });
+});
+
+describe("measureIndexSection", () => {
+  afterEach(() => {
+    document.body.innerHTML = "";
+    vi.restoreAllMocks();
+  });
+
+  it("卡片高度为 0（尚未渲染）时返回 null", () => {
+    const section = document.createElement("section");
+    vi.spyOn(section, "getBoundingClientRect").mockReturnValue({
+      top: 0,
+      height: 0,
+    } as DOMRect);
+    document.body.appendChild(section);
+
+    expect(measureIndexSection(section, 10)).toBeNull();
+  });
+
+  it("同时返回卡片顶边偏移与分组锚点", () => {
+    const section = document.createElement("section");
+    vi.spyOn(section, "getBoundingClientRect").mockReturnValue({
+      top: -240,
+      height: 900,
+    } as DOMRect);
+    const group = document.createElement("section");
+    group.id = "full-text-chapter-2";
+    vi.spyOn(group, "getBoundingClientRect").mockReturnValue({
+      top: -60,
+    } as DOMRect);
+    section.appendChild(group);
+    document.body.appendChild(section);
+
+    expect(measureIndexSection(section, 10)).toEqual({
+      sectionTop: -240,
+      groupId: "full-text-chapter-2",
+      residual: -70,
     });
   });
 });

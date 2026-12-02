@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { RelationIndex } from "./RelationIndex";
 import { buildRelationGroups } from "../lib/graph";
@@ -90,6 +90,7 @@ function seed(): void {
 }
 
 const view = {
+  pane: "relations" as const,
   anchorId: "per-a",
   signature: signatureFor(),
   groupId: "relation-group-out-ADVOCATES",
@@ -173,12 +174,32 @@ describe("RelationIndex 小屏视图记忆", () => {
     expect(useAnalectsStore.getState().indexScroll).toBeNull();
   });
 
+  it("点击胶囊前同步写入当前快照", () => {
+    render(<RelationIndex />);
+
+    // 模拟页面已向下滚动：卡片顶边从 -300 变为 -900。
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(
+      function (this: Element) {
+        if (this.tagName === "NAV") return rect(108, 60);
+        return rect(-900, 600);
+      },
+    );
+    fireEvent.click(screen.getByRole("button", { name: /^乙/ }));
+
+    expect(useAnalectsStore.getState().indexView).toMatchObject({
+      pane: "relations",
+      anchorId: "per-a",
+      sectionTop: -900,
+    });
+  });
+
   it("卸载时写入位置、分组展开条数与出处展开篇", () => {
     const { unmount } = render(<RelationIndex />);
     unmount();
 
     const saved = useAnalectsStore.getState().indexView;
     expect(saved).toMatchObject({
+      pane: "relations",
       anchorId: "per-a",
       signature: signatureFor(),
       groupId: "relation-group-source",
@@ -186,7 +207,8 @@ describe("RelationIndex 小屏视图记忆", () => {
       sectionTop: -300,
       sourceChapters: [],
     });
-    expect(saved?.groupsVisible["out:PRAISES"]).toBe(15);
+    if (saved?.pane !== "relations") throw new Error("应写入关系索引快照");
+    expect(saved.groupsVisible["out:PRAISES"]).toBe(15);
   });
 
   it("按快照还原分组已展开的条数", () => {

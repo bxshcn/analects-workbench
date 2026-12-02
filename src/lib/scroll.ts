@@ -147,3 +147,26 @@ export function measureIndexTopAnchor(
   }
   return { groupId, residual };
 }
+
+export interface IndexSectionSample extends IndexTopAnchor {
+  /** 索引卡片顶边相对视口的偏移，用于像素级还原。 */
+  sectionTop: number;
+}
+
+/**
+ * 采样索引卡片的当前位置；卡片不可见（高度为 0）时返回 null。
+ * 供小屏索引在离开页签时写入视图快照。
+ */
+export function measureIndexSection(
+  section: HTMLElement,
+  line: number,
+): IndexSectionSample | null {
+  const rect = section.getBoundingClientRect();
+  if (rect.height <= 0) return null;
+  const anchor = measureIndexTopAnchor(section, line);
+  return {
+    sectionTop: Math.round(rect.top),
+    groupId: anchor.groupId,
+    residual: anchor.residual,
+  };
+}

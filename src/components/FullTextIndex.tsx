@@ -1,6 +1,7 @@
 import {
   useEffect,
   useMemo,
+  useRef,
   useState,
   type CSSProperties,
 } from "react";
@@ -8,7 +9,16 @@ import { BookOpen, ChevronDown, Loader2, Search } from "lucide-react";
 import { useAnalectsStore } from "../store/analectsStore";
 import { WORK_NODE_ID } from "../lib/constants";
 import { prefersReducedMotion, useElementSize } from "../hooks/useElementSize";
-import { indexScrollRunway } from "../lib/scroll";
+import { useMediaQuery } from "../hooks/useMediaQuery";
+import {
+  useIndexViewMemory,
+  useRestorableIndexView,
+} from "../hooks/useIndexViewMemory";
+import {
+  indexScrollRunway,
+  mobileIndexStickyLine,
+  scrollToIndexPanel,
+} from "../lib/scroll";
 import type { Verse } from "../types/data";
 
 interface ChapterGroup {
@@ -22,11 +32,57 @@ export function FullTextIndex() {
   const verseState = useAnalectsStore((state) => state.data.verses);
   const setReadingCode = useAnalectsStore((state) => state.setReadingCode);
   const setBottomPane = useAnalectsStore((state) => state.setBottomPane);
-  const [query, setQuery] = useState("");
-  const [expanded, setExpanded] = useState<Set<number>>(new Set());
+  const indexScroll = useAnalectsStore((state) => state.indexScroll);
+  const consumeIndexScroll = useAnalectsStore(
+    (state) => state.consumeIndexScroll,
+  );
+  const isDesktop = useMediaQuery("(min-width: 1024px)");
+  const isWork = anchorId === WORK_NODE_ID;
   const [runway, setRunway] = useState(0);
   const [stickyRef, stickySize] = useElementSize<HTMLDivElement>();
+  const sectionRef = useRef<HTMLElement | null>(null);
 
+  // 小屏视图记忆：采样滚动位置、离开前落盘、回来时还原（桌面端自动停用）。
+  // getSignature/buildSnapshot 依赖后面的 query/expanded，闭包延迟取值即可。
+  const restoreCandidate = useRestorableIndexView<"fulltext">({
+    pane: "fulltext",
+    anchorId,
+    isDesktop,
+    enabled: isWork,
+  });
+
+  const { captureView } = useIndexViewMemory<"fulltext">({
+    snapshot: restoreCandidate,
+    enabled: isWork,
+    anchorId,
+    isDesktop,
+    sectionRef,
+    getSignature: () => signature,
+    getStickyLine: () =>
+      mobileIndexStickyLine(
+        stickyRef.current?.getBoundingClientRect().height ?? 0,
+      ),
+    buildSnapshot: (sample, meta) => ({
+      pane: "fulltext",
+      anchorId: meta.anchorId,
+      signature: meta.signature,
+      groupId: sample.groupId,
+      residual: sample.residual,
+      sectionTop: sample.sectionTop,
+      openChapters: [...expanded],
+      query,
+    }),
+    applyRunway: (groupId) =>
+      setRunway(groupId ? indexScrollRunway(groupId) : 0),
+    explicitRequest: indexScroll?.target.kind === "top",
+  });
+
+  const [query, setQuery] = useState(() => restoreCandidate?.query ?? "");
+  const [expanded, setExpanded] = useState<Set<number>>(
+    () => new Set(restoreCandidate?.openChapters ?? []),
+  );
+
+  /* 获取当前索引面板的章节数据，供滚动还原或卸载时写入 store。 */
   const groups = useMemo<ChapterGroup[]>(() => {
     const normalized = query.trim().toLowerCase();
     const map = new Map<number, ChapterGroup>();
@@ -52,7 +108,22 @@ export function FullTextIndex() {
     );
   }, [query, verseState.data]);
 
+  const signature = useMemo(
+    () =>
+      [
+        `query:${query.trim()}`,
+        ...groups.map((group) => `${group.chapter_num}:${group.verses.length}`),
+        `verses:${verseState.status}`,
+      ].join("|"),
+    [groups, query, verseState.status],
+  );
+
+  // 快照还原过的展开状态优先：只要内容指纹仍与快照一致，就不套用默认展开规则。
+  const defaultExpandAllowed =
+    !restoreCandidate || signature !== restoreCandidate.signature;
+
   useEffect(() => {
+    if (!defaultExpandAllowed) return;
     if (query.trim()) {
       setExpanded(new Set(groups.map((group) => group.chapter_num)));
       return;
@@ -62,9 +133,19 @@ export function FullTextIndex() {
         ? groups.map((group) => group.chapter_num)
         : groups.slice(0, 1).map((group) => group.chapter_num);
     setExpanded(new Set(initial));
-  }, [groups, query]);
+  }, [defaultExpandAllowed, groups, query]);
 
-  if (anchorId !== WORK_NODE_ID) return null;
+  // 显式"回到顶部"请求优先于视图记忆；分组跳转只对关系索引有意义。
+  // 单独成 effect：请求可能在挂载之后才到达，不能被"只还原一次"的锁挡住。
+  useEffect(() => {
+    if (!indexScroll || indexScroll.target.kind !== "top") return;
+    if (isDesktop || !isWork) return;
+    setRunway(0);
+    scrollToIndexPanel();
+    consumeIndexScroll(indexScroll.nonce);
+  }, [consumeIndexScroll, indexScroll, isDesktop, isWork]);
+
+  if (!isWork) return null;
 
   const totalVerses = verseState.data?.length ?? 0;
   const matchedVerses = groups.reduce(
@@ -82,6 +163,8 @@ export function FullTextIndex() {
   };
 
   const openVerse = (code: string) => {
+    // 页签会立刻切走，先同步落盘再导航，避免依赖卸载顺序。
+    captureView();
     setReadingCode(code);
     setBottomPane("verses");
   };
@@ -107,6 +190,7 @@ export function FullTextIndex() {
   return (
     <section
       id="full-text-index"
+      ref={sectionRef}
       aria-label="《论语》全文索引"
       style={
         {

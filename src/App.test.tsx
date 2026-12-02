@@ -362,6 +362,8 @@ describe("App smoke", () => {
     );
     fireEvent.click(screen.getByRole("tab", { name: "索引" }));
     const sourceGroup = await screen.findByLabelText("典籍出处");
+    // 篇默认收起，先展开"学而"再点击章句胶囊。
+    fireEvent.click(within(sourceGroup).getByRole("button", { name: /^学而/ }));
     fireEvent.click(
       within(sourceGroup).getByRole("button", { name: "[学而·1.1]" }),
     );
@@ -398,6 +400,8 @@ describe("App smoke", () => {
     expect(screen.queryByText("返回关系语境")).toBeNull();
 
     const sourceGroup = screen.getByLabelText("典籍出处");
+    // 篇默认收起，先展开"学而"再点击章句胶囊。
+    fireEvent.click(within(sourceGroup).getByRole("button", { name: /^学而/ }));
     fireEvent.click(
       within(sourceGroup).getByRole("button", { name: "[学而·1.1]" }),
     );

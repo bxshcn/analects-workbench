@@ -41,12 +41,8 @@ export interface IndexScrollRequest {
   nonce: number;
 }
 
-/**
- * 小屏关系索引的视图快照。
- * 小屏下索引以页签形式挂在文档流里，切到"档案/章句"会整棵卸载，
- * 滚动位置与展开状态都会丢失；离开时记下快照，回到索引时据此还原。
- */
-export interface IndexViewSnapshot {
+/** 索引视图快照的公共部分：位置 + 内容指纹。 */
+interface IndexViewBase {
   /** 记录时的锚点；锚点变化说明索引内容已换，快照作废。 */
   anchorId: string;
   /** 内容指纹；数据在后台补齐后索引高度会变，指纹不符只能降级到语义锚点。 */
@@ -57,11 +53,33 @@ export interface IndexViewSnapshot {
   residual: number;
   /** 索引卡片顶边相对视口的偏移，用于像素级还原。 */
   sectionTop: number;
+}
+
+/** 小屏关系索引（RelationIndex）的视图快照。 */
+export interface RelationIndexView extends IndexViewBase {
+  pane: "relations";
   /** 每个关系分组已展示的条数（ExpandableGroup 的 visible）。 */
   groupsVisible: Record<string, number>;
   /** 典籍出处中已展开的篇号（SourceVerseList 的 expanded）。 */
   sourceChapters: number[];
 }
+
+/** 小屏全文索引（FullTextIndex）的视图快照。 */
+export interface FullTextIndexView extends IndexViewBase {
+  pane: "fulltext";
+  /** 已展开的篇号。 */
+  openChapters: number[];
+  /** 当时的搜索词；它决定分组集合，必须随位置一起还原。 */
+  query: string;
+}
+
+/**
+ * 小屏索引的视图快照。
+ * 小屏下索引以页签形式挂在文档流里，切到"档案/章句"会整棵卸载，
+ * 滚动位置与展开状态都会丢失；离开时记下快照，回到索引时据此还原。
+ * 关系索引与全文索引互斥挂载，共用一个槽位，用 pane 区分。
+ */
+export type IndexViewSnapshot = RelationIndexView | FullTextIndexView;
 
 export interface PackageState<T> {
   status: LoadStatus;
