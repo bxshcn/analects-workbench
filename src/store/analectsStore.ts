@@ -30,6 +30,8 @@ export interface FocusEdge {
 export type FocusState = FocusNode | FocusEdge | null;
 export type LoadStatus = "idle" | "loading" | "ready" | "error";
 export type BottomPane = "profile" | "relations" | "verses";
+/** 视图记忆的页签键；全文索引是"索引"页签下的一种互斥内容。 */
+export type ViewPane = BottomPane | "fulltext";
 
 /** 关系图选择后，右侧索引面板应滚动到的目标。 */
 export type IndexScrollTarget =
@@ -41,22 +43,43 @@ export interface IndexScrollRequest {
   nonce: number;
 }
 
-/** 索引视图快照的公共部分：位置 + 内容指纹。 */
-interface IndexViewBase {
-  /** 记录时的锚点；锚点变化说明索引内容已换，快照作废。 */
+/** 视图快照的公共部分：位置 + 内容指纹 + 语义锚点。 */
+interface PaneViewBase {
+  /** 来源页签；关系索引与全文索引互斥，各占一个槽位。 */
+  pane: ViewPane;
+  /** 记录时的数据锚点；锚点变化说明视图内容已换，快照作废。 */
   anchorId: string;
-  /** 内容指纹；数据在后台补齐后索引高度会变，指纹不符只能降级到语义锚点。 */
+  /** 内容指纹；数据在后台补齐后内容高度会变，指纹不符只能降级到语义锚点。 */
   signature: string;
-  /** 语义锚点：吸顶线下方最靠后的分组 DOM id。 */
-  groupId: string | null;
-  /** 该分组顶边相对吸顶线的偏移（一般 ≤ 0）。 */
-  residual: number;
-  /** 索引卡片顶边相对视口的偏移，用于像素级还原。 */
+  /** 视图卡片顶边相对视口的偏移，用于像素级还原。 */
   sectionTop: number;
+  /**
+   * 语义锚点：吸顶线下方最靠后的 DOM 节点 id。
+   * 关系/全文索引取分组或篇，章句考据取章句卡片，档案取卡片自身。
+   */
+  anchorDomId: string | null;
+  /** 该锚点顶边相对吸顶线的偏移（一般 ≤ 0）。 */
+  anchorResidual: number;
+}
+
+/** 小屏档案（NodeProfile）的视图快照。 */
+export interface ProfileView extends PaneViewBase {
+  pane: "profile";
+  /** 扩展释义是否展开。 */
+  expanded: boolean;
+}
+
+/** 小屏章句考据（VerseResearch）的视图快照。 */
+export interface VersesView extends PaneViewBase {
+  pane: "verses";
+  /** 关系或阅读码的上下文指纹；上下文变了旧位置即失效。 */
+  contextKey: string;
+  /** 已展开注疏的章句 code。 */
+  expanded: string[];
 }
 
 /** 小屏关系索引（RelationIndex）的视图快照。 */
-export interface RelationIndexView extends IndexViewBase {
+export interface RelationIndexView extends PaneViewBase {
   pane: "relations";
   /** 每个关系分组已展示的条数（ExpandableGroup 的 visible）。 */
   groupsVisible: Record<string, number>;
@@ -65,7 +88,7 @@ export interface RelationIndexView extends IndexViewBase {
 }
 
 /** 小屏全文索引（FullTextIndex）的视图快照。 */
-export interface FullTextIndexView extends IndexViewBase {
+export interface FullTextIndexView extends PaneViewBase {
   pane: "fulltext";
   /** 已展开的篇号。 */
   openChapters: number[];
@@ -74,12 +97,20 @@ export interface FullTextIndexView extends IndexViewBase {
 }
 
 /**
- * 小屏索引的视图快照。
- * 小屏下索引以页签形式挂在文档流里，切到"档案/章句"会整棵卸载，
- * 滚动位置与展开状态都会丢失；离开时记下快照，回到索引时据此还原。
- * 关系索引与全文索引互斥挂载，共用一个槽位，用 pane 区分。
+ * 小屏底部各页签的视图快照。
+ * 小屏下页签挂在文档流里，切换页签会整棵卸载，滚动位置与展开状态都会丢失；
+ * 离开时记下快照，回到同一页签时据此还原。
  */
-export type IndexViewSnapshot = RelationIndexView | FullTextIndexView;
+export type PaneViewSnapshot =
+  | ProfileView
+  | VersesView
+  | RelationIndexView
+  | FullTextIndexView;
+
+/** 每个页签各占一个槽位，互不覆盖。 */
+export type PaneViewStore = Partial<{
+  [K in ViewPane]: Extract<PaneViewSnapshot, { pane: K }>;
+}>;
 
 export interface PackageState<T> {
   status: LoadStatus;
@@ -127,7 +158,7 @@ export interface AnalectsState {
   toast: ToastMessage | null;
   hydrated: boolean;
   indexScroll: IndexScrollRequest | null;
-  indexView: IndexViewSnapshot | null;
+  paneViews: PaneViewStore;
 }
 
 export interface AnchorOptions {
@@ -158,7 +189,7 @@ export interface AnalectsActions {
   setBottomPane: (pane: BottomPane) => void;
   requestIndexScroll: (target: IndexScrollTarget) => void;
   consumeIndexScroll: (nonce: number) => void;
-  saveIndexView: (snapshot: IndexViewSnapshot) => void;
+  savePaneView: (snapshot: PaneViewSnapshot) => void;
   showToast: (message: string, kind?: ToastKind) => void;
   dismissToast: () => void;
   dismissExtendedExploration: () => void;
@@ -246,7 +277,7 @@ const initialState: AnalectsState = {
   toast: null,
   hydrated: false,
   indexScroll: null,
-  indexView: null,
+  paneViews: {},
 };
 
 
@@ -509,7 +540,13 @@ export const useAnalectsStore = create<AnalectsStore>((set, get) => {
       if (current && current.nonce === nonce) set({ indexScroll: null });
     },
 
-    saveIndexView: (snapshot) => set({ indexView: snapshot }),
+    savePaneView: (snapshot) =>
+      set((state) => ({
+        paneViews: {
+          ...state.paneViews,
+          [snapshot.pane]: snapshot,
+        } as PaneViewStore,
+      })),
 
     showToast: (message, kind = "notice") =>
       set({ toast: { id: ++toastCounter, kind, message } }),

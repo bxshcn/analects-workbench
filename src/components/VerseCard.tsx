@@ -29,7 +29,11 @@ export function VerseCard({
   });
 
   return (
-    <article className="rounded-lg border border-ink/10 bg-white/85 shadow-[0_1px_0_rgba(43,43,43,0.03)]">
+    <article
+      id={`verse-card-${verse.code}`}
+      data-view-anchor
+      className="rounded-lg border border-ink/10 bg-white/85 shadow-[0_1px_0_rgba(43,43,43,0.03)]"
+    >
       <div className="flex items-center justify-between gap-3 border-b border-ink/[0.07] px-4 py-2.5">
         <p className="text-[11px] tracking-[0.16em] text-ink-faint">
           [{verse.chapter_title}·{verse.code}]

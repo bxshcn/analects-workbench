@@ -63,7 +63,7 @@ function reset(): void {
     toast: null,
     hydrated: true,
     indexScroll: null,
-    indexView: null,
+    paneViews: {},
   });
 }
 
@@ -198,28 +198,55 @@ describe("useAnalectsStore", () => {
     expect(useAnalectsStore.getState().indexScroll).toBeNull();
   });
 
-  it("保存索引视图快照，供小屏切回索引时还原", () => {
-    const { saveIndexView } = useAnalectsStore.getState();
-    saveIndexView({
+  it("按页签保存视图快照，供小屏切回时还原", () => {
+    const { savePaneView } = useAnalectsStore.getState();
+    savePaneView({
       pane: "relations",
       anchorId: "per-a",
       signature: "out:PRAISES:1|source:0",
-      groupId: "relation-group-out-PRAISES",
-      residual: -24,
       sectionTop: -320,
+      anchorDomId: "relation-group-out-PRAISES",
+      anchorResidual: -24,
       groupsVisible: { "out:PRAISES": 65 },
       sourceChapters: [1],
     });
 
-    expect(useAnalectsStore.getState().indexView).toEqual({
+    expect(useAnalectsStore.getState().paneViews.relations).toEqual({
       pane: "relations",
       anchorId: "per-a",
       signature: "out:PRAISES:1|source:0",
-      groupId: "relation-group-out-PRAISES",
-      residual: -24,
       sectionTop: -320,
+      anchorDomId: "relation-group-out-PRAISES",
+      anchorResidual: -24,
       groupsVisible: { "out:PRAISES": 65 },
       sourceChapters: [1],
     });
+  });
+
+  it("不同页签的视图快照互不覆盖", () => {
+    const { savePaneView } = useAnalectsStore.getState();
+    savePaneView({
+      pane: "relations",
+      anchorId: "per-a",
+      signature: "relations",
+      sectionTop: -320,
+      anchorDomId: "relation-group-out-PRAISES",
+      anchorResidual: -24,
+      groupsVisible: {},
+      sourceChapters: [],
+    });
+    savePaneView({
+      pane: "profile",
+      anchorId: "per-a",
+      signature: "profile",
+      sectionTop: -640,
+      anchorDomId: "node-profile",
+      anchorResidual: -748,
+      expanded: true,
+    });
+
+    const views = useAnalectsStore.getState().paneViews;
+    expect(views.relations?.sectionTop).toBe(-320);
+    expect(views.profile?.sectionTop).toBe(-640);
   });
 });

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, FileText, Info } from "lucide-react";
 import { useAnalectsStore } from "../store/analectsStore";
 import {
@@ -8,6 +8,12 @@ import {
   WORK_NODE_ID,
 } from "../lib/constants";
 import { InlineSkeleton } from "./Skeleton";
+import { useMediaQuery } from "../hooks/useMediaQuery";
+import {
+  usePaneViewMemory,
+  useRestorablePaneView,
+} from "../hooks/usePaneViewMemory";
+import { mobileViewStickyLine } from "../lib/scroll";
 import type { CoreNode, DetailNode } from "../types/data";
 
 export function useAnchorNode(): {
@@ -46,12 +52,66 @@ export function useAnchorNode(): {
 export function NodeProfile() {
   const { node, detail, detailsLoading, detailsError, isCore, isWork } =
     useAnchorNode();
-  const [expanded, setExpanded] = useState(false);
   const anchorId = useAnalectsStore((state) => state.anchorId);
+  const indexScroll = useAnalectsStore((state) => state.indexScroll);
+  const consumeIndexScroll = useAnalectsStore(
+    (state) => state.consumeIndexScroll,
+  );
+  const isDesktop = useMediaQuery("(min-width: 1024px)");
+  const sectionRef = useRef<HTMLElement | null>(null);
 
+  // 小屏视图记忆：展开状态与滚动位置一起存取（桌面端由独立容器保存）。
+  const restoreCandidate = useRestorablePaneView<"profile">({
+    pane: "profile",
+    anchorId,
+    isDesktop,
+  });
+
+  const [expanded, setExpanded] = useState(
+    () => restoreCandidate?.expanded ?? false,
+  );
+
+  // 只在锚点真正变化时收起；跳过挂载，避免清掉刚恢复的展开状态。
+  const previousAnchorRef = useRef(anchorId);
   useEffect(() => {
+    if (previousAnchorRef.current === anchorId) return;
+    previousAnchorRef.current = anchorId;
     setExpanded(false);
   }, [anchorId]);
+
+  usePaneViewMemory<"profile">({
+    snapshot: restoreCandidate,
+    anchorId,
+    isDesktop,
+    sectionRef,
+    getSignature: () =>
+      `${
+        detailsLoading ? "loading" : detailsError ? "error" : "ready"
+      }|${detail?.gloss?.length ?? 0}|${detail?.commentary?.length ?? 0}`,
+    getStickyLine: () => mobileViewStickyLine(0),
+    getAnchor: (section, line) => ({
+      anchorDomId: "node-profile",
+      anchorResidual: Math.round(section.getBoundingClientRect().top - line),
+    }),
+    buildSnapshot: (sample, meta) => ({
+      pane: "profile",
+      anchorId: meta.anchorId,
+      signature: meta.signature,
+      sectionTop: sample.sectionTop,
+      anchorDomId: sample.anchorDomId,
+      anchorResidual: sample.anchorResidual,
+      expanded,
+    }),
+    applyRunway: () => {},
+    // 图谱点选节点会显式要求回到索引顶部；本轮不再还原旧位置。
+    explicitRequest: indexScroll?.target.kind === "top",
+  });
+
+  // 档案页签自己消费顶部请求，避免它滞留到下次打开关系索引。
+  useEffect(() => {
+    if (!indexScroll || indexScroll.target.kind !== "top" || isDesktop) return;
+    consumeIndexScroll(indexScroll.nonce);
+  }, [consumeIndexScroll, indexScroll, isDesktop]);
 
   if (!node) {
     return null;
@@ -63,6 +123,7 @@ export function NodeProfile() {
   return (
     <section
       id="node-profile"
+      ref={sectionRef}
       className="scroll-mt-[calc(var(--history-h,3.5rem)+1rem)] rounded-lg border border-ink/10 bg-white/80 p-5 shadow-paper sm:p-6"
       aria-label="当前节点档案"
     >

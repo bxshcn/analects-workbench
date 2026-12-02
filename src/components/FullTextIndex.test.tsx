@@ -90,7 +90,7 @@ function seed(): void {
     toast: null,
     hydrated: true,
     indexScroll: null,
-    indexView: null,
+    paneViews: {},
   });
 }
 
@@ -98,9 +98,9 @@ const view = {
   pane: "fulltext" as const,
   anchorId: WORK_NODE_ID,
   signature: signatureFor(),
-  groupId: "full-text-chapter-2",
-  residual: -40,
   sectionTop: -700,
+  anchorDomId: "full-text-chapter-2",
+  anchorResidual: -40,
   openChapters: [1, 2],
   query: "",
 };
@@ -149,7 +149,7 @@ describe("FullTextIndex 小屏视图记忆", () => {
   });
 
   it("锚点与内容指纹一致时按像素还原位置", () => {
-    useAnalectsStore.setState({ indexView: view });
+    useAnalectsStore.setState({ paneViews: { fulltext: view } });
 
     render(<FullTextIndex />);
 
@@ -159,11 +159,13 @@ describe("FullTextIndex 小屏视图记忆", () => {
 
   it("数据指纹变化时降级到章节锚点", () => {
     useAnalectsStore.setState({
-      indexView: {
-        ...view,
-        signature: "stale-signature",
-        groupId: "full-text-chapter-1",
-        residual: 0,
+      paneViews: {
+        fulltext: {
+          ...view,
+          signature: "stale-signature",
+          anchorDomId: "full-text-chapter-1",
+          anchorResidual: 0,
+        },
       },
     });
 
@@ -175,7 +177,7 @@ describe("FullTextIndex 小屏视图记忆", () => {
 
   it("还原搜索词与展开的篇", () => {
     useAnalectsStore.setState({
-      indexView: { ...view, query: "为政", openChapters: [2] },
+      paneViews: { fulltext: { ...view, query: "为政", openChapters: [2] } },
     });
 
     render(<FullTextIndex />);
@@ -187,7 +189,7 @@ describe("FullTextIndex 小屏视图记忆", () => {
 
   it("图谱的显式回到顶部优先于视图记忆", () => {
     useAnalectsStore.setState({
-      indexView: view,
+      paneViews: { fulltext: view },
       indexScroll: { target: { kind: "top" }, nonce: 9 },
     });
 
@@ -198,7 +200,7 @@ describe("FullTextIndex 小屏视图记忆", () => {
   });
 
   it("挂载后到达的回到顶部请求仍会被消费", () => {
-    useAnalectsStore.setState({ indexView: view });
+    useAnalectsStore.setState({ paneViews: { fulltext: view } });
     render(<FullTextIndex />);
     expect(useAnalectsStore.getState().indexScroll).toBeNull();
 
@@ -221,7 +223,7 @@ describe("FullTextIndex 小屏视图记忆", () => {
     );
     fireEvent.click(screen.getByText(/学而时习之/));
 
-    expect(useAnalectsStore.getState().indexView).toMatchObject({
+    expect(useAnalectsStore.getState().paneViews.fulltext).toMatchObject({
       pane: "fulltext",
       anchorId: WORK_NODE_ID,
       sectionTop: -900,
@@ -232,13 +234,13 @@ describe("FullTextIndex 小屏视图记忆", () => {
     const { unmount } = render(<FullTextIndex />);
     unmount();
 
-    const saved = useAnalectsStore.getState().indexView;
+    const saved = useAnalectsStore.getState().paneViews.fulltext;
     expect(saved).toMatchObject({
       pane: "fulltext",
       anchorId: WORK_NODE_ID,
       signature: signatureFor(),
-      groupId: "full-text-chapter-2",
-      residual: -468,
+      anchorDomId: "full-text-chapter-2",
+      anchorResidual: -468,
       sectionTop: -300,
       query: "",
     });

@@ -8,22 +8,23 @@ import {
 } from "react";
 import {
   useAnalectsStore,
-  type IndexViewSnapshot,
+  type PaneViewSnapshot,
+  type ViewPane,
 } from "../store/analectsStore";
 import {
-  measureIndexSection,
+  measureViewSection,
   scrollToIndexPanel,
-  type IndexSectionSample,
+  type AnchorResolver,
+  type ViewSectionSample,
 } from "../lib/scroll";
 import { prefersReducedMotion } from "./useElementSize";
 
-export type IndexViewPane = IndexViewSnapshot["pane"];
-export type SnapshotOf<TPane extends IndexViewPane> = Extract<
-  IndexViewSnapshot,
+export type SnapshotOf<TPane extends ViewPane> = Extract<
+  PaneViewSnapshot,
   { pane: TPane }
 >;
 
-export interface RestorableIndexViewOptions<TPane extends IndexViewPane> {
+export interface RestorablePaneViewOptions<TPane extends ViewPane> {
   pane: TPane;
   anchorId: string | null;
   isDesktop: boolean;
@@ -32,55 +33,57 @@ export interface RestorableIndexViewOptions<TPane extends IndexViewPane> {
 }
 
 /**
- * 取出与当前索引（页签 + 锚点）匹配、可还原的视图快照。
+ * 取出与当前页签（+ 锚点）匹配、可还原的视图快照。
  * 桌面端、未启用或锚点变化时返回 null；跳转到别的节点后旧位置作废。
  */
-export function useRestorableIndexView<TPane extends IndexViewPane>({
+export function useRestorablePaneView<TPane extends ViewPane>({
   pane,
   anchorId,
   isDesktop,
   enabled = true,
-}: RestorableIndexViewOptions<TPane>): SnapshotOf<TPane> | null {
-  const indexView = useAnalectsStore((state) => state.indexView);
+}: RestorablePaneViewOptions<TPane>): SnapshotOf<TPane> | null {
+  const paneViews = useAnalectsStore((state) => state.paneViews);
   return useMemo(() => {
-    if (!enabled || isDesktop || anchorId === null || !indexView) return null;
-    if (indexView.pane !== pane) return null;
-    if (indexView.anchorId !== anchorId) return null;
-    return indexView as SnapshotOf<TPane>;
-  }, [anchorId, enabled, indexView, isDesktop, pane]);
+    if (!enabled || isDesktop || anchorId === null) return null;
+    const snapshot = paneViews[pane];
+    if (!snapshot || snapshot.anchorId !== anchorId) return null;
+    return snapshot as SnapshotOf<TPane>;
+  }, [anchorId, enabled, isDesktop, pane, paneViews]);
 }
 
-export interface IndexViewMemoryOptions<TPane extends IndexViewPane> {
-  /** useRestorableIndexView 的结果；有值时才尝试还原。 */
+export interface PaneViewMemoryOptions<TPane extends ViewPane> {
+  /** useRestorablePaneView 的结果；有值时才尝试还原。 */
   snapshot: SnapshotOf<TPane> | null;
   /** 是否参与记忆，默认 true。 */
   enabled?: boolean;
   anchorId: string | null;
   isDesktop: boolean;
-  /** 索引卡片根节点，用于采样与还原。 */
+  /** 视图卡片根节点，用于采样与还原。 */
   sectionRef: RefObject<HTMLElement | null>;
   /** 内容指纹；依赖组件状态，用 getter 取最新值。 */
   getSignature: () => string;
   /** 吸顶线高度（含本组件自己的吸顶条）。 */
   getStickyLine: () => number;
+  /** 语义锚点解析：索引扫分组/篇，章句扫卡片，档案取自身。 */
+  getAnchor: AnchorResolver;
   /** 补全快照：公共位置字段已由 hook 组好，展开状态由组件补充。 */
   buildSnapshot: (
-    sample: IndexSectionSample,
+    sample: ViewSectionSample,
     meta: { anchorId: string; signature: string },
   ) => SnapshotOf<TPane>;
   /** 写入底部余量；组件各自维护 DOM 或 state。 */
-  applyRunway: (groupId: string | null) => void;
+  applyRunway: (anchorDomId: string | null) => void;
   /** 本轮存在显式跳转请求时不还原记忆（显式意图优先）。 */
   explicitRequest?: boolean;
 }
 
-export interface IndexViewMemory {
-  /** 离开当前索引前（点击胶囊、章句等）同步落盘。 */
+export interface PaneViewMemory {
+  /** 离开当前页签前（点击胶囊、章句等）同步落盘。 */
   captureView: () => void;
 }
 
 /**
- * 小屏索引的视图记忆：采样滚动位置、离开时写入 store、回来时还原。
+ * 小屏页签的视图记忆：采样滚动位置、离开时写入 store、回来时还原。
  *
  * 保存刻意有两条路径：
  * 1. 组件在"会立刻切换页签"的交互里先调用 captureView()，不依赖卸载顺序；
@@ -88,13 +91,13 @@ export interface IndexViewMemory {
  *
  * 桌面端位置由独立滚动容器保存，因此 isDesktop 时整套逻辑停用。
  */
-export function useIndexViewMemory<TPane extends IndexViewPane>(
-  options: IndexViewMemoryOptions<TPane>,
-): IndexViewMemory {
-  const saveIndexView = useAnalectsStore((state) => state.saveIndexView);
+export function usePaneViewMemory<TPane extends ViewPane>(
+  options: PaneViewMemoryOptions<TPane>,
+): PaneViewMemory {
+  const savePaneView = useAnalectsStore((state) => state.savePaneView);
 
   const optionsRef = useRef(options);
-  const sampledRef = useRef<IndexSectionSample | null>(null);
+  const sampledRef = useRef<ViewSectionSample | null>(null);
   const restoredRef = useRef(false);
   const readyRef = useRef(false);
 
@@ -111,7 +114,11 @@ export function useIndexViewMemory<TPane extends IndexViewPane>(
     const current = optionsRef.current;
     const section = current.sectionRef.current;
     if (!section) return null;
-    const sample = measureIndexSection(section, current.getStickyLine());
+    const sample = measureViewSection(
+      section,
+      current.getStickyLine(),
+      current.getAnchor,
+    );
     if (sample) sampledRef.current = sample;
     return sample;
   }, []);
@@ -123,13 +130,13 @@ export function useIndexViewMemory<TPane extends IndexViewPane>(
     }
     const sample = sampleNow() ?? sampledRef.current;
     if (!sample) return;
-    saveIndexView(
+    savePaneView(
       current.buildSnapshot(sample, {
         anchorId: current.anchorId,
         signature: current.getSignature(),
       }),
     );
-  }, [sampleNow, saveIndexView]);
+  }, [sampleNow, savePaneView]);
 
   // 挂载后一帧内不写快照：StrictMode 的模拟卸载会在挂载当帧触发 cleanup，
   // 此时落盘会把刚读到的有效快照覆盖成"当前位置"。
@@ -188,11 +195,11 @@ export function useIndexViewMemory<TPane extends IndexViewPane>(
 
     const current = optionsRef.current;
     const signatureMatches = snapshot.signature === current.getSignature();
-    const targetGroup = snapshot.groupId
-      ? document.getElementById(snapshot.groupId)
+    const targetAnchor = snapshot.anchorDomId
+      ? document.getElementById(snapshot.anchorDomId)
       : null;
     const behavior: ScrollBehavior = prefersReducedMotion() ? "auto" : "smooth";
-    current.applyRunway(snapshot.groupId);
+    current.applyRunway(snapshot.anchorDomId);
 
     window.requestAnimationFrame(() => {
       window.requestAnimationFrame(() => {
@@ -204,12 +211,12 @@ export function useIndexViewMemory<TPane extends IndexViewPane>(
             window.scrollY +
             section.getBoundingClientRect().top -
             snapshot.sectionTop;
-        } else if (targetGroup) {
+        } else if (targetAnchor) {
           target =
             window.scrollY +
-            targetGroup.getBoundingClientRect().top -
+            targetAnchor.getBoundingClientRect().top -
             current.getStickyLine() -
-            snapshot.residual;
+            snapshot.anchorResidual;
         }
         if (target === null) {
           scrollToIndexPanel();

@@ -111,62 +111,70 @@ export function readCssPx(name: string, fallback: number): number {
 }
 
 /**
- * 小屏索引的吸顶线：历史条 + 页签条 + 关系快捷跳转条。
- * 快捷条高度由调用方测量；未挂载时传 0。
+ * 小屏页签的吸顶线：历史条 + 页签条 + 组件自己的吸顶条。
+ * 吸顶条高度由调用方测量；未挂载时传 0。
  * 注意不能用各分组自己的 scroll-mt 代替：那里用的是固定的 4rem 估算。
  */
-export function mobileIndexStickyLine(navHeight: number): number {
+export function mobileViewStickyLine(stickyHeight: number): number {
   return (
     readCssPx("--history-h", 56) +
     readCssPx("--mobile-tabs-h", 52) +
-    Math.max(0, navHeight)
+    Math.max(0, stickyHeight)
   );
 }
 
-export interface IndexTopAnchor {
-  groupId: string | null;
-  residual: number;
+export interface ViewTopAnchor {
+  anchorDomId: string | null;
+  anchorResidual: number;
 }
 
 /**
- * 找出吸顶线下方最靠后的分组，并记录它相对吸顶线的偏移。
- * 分组顺序即 DOM 顺序（关系组 → 共现占位 → 典籍出处）。
+ * 找出吸顶线下方最靠后的锚点节点，并记录它相对吸顶线的偏移。
+ * 默认扫描 section[id]（关系分组/篇），章句考据可传 [data-view-anchor]。
+ * 节点顺序即 DOM 顺序。
  */
-export function measureIndexTopAnchor(
+export function measureTopAnchor(
   section: HTMLElement,
   line: number,
-): IndexTopAnchor {
-  let groupId: string | null = null;
-  let residual = 0;
-  for (const group of section.querySelectorAll<HTMLElement>("section[id]")) {
-    const top = group.getBoundingClientRect().top;
+  anchorSelector = "section[id]",
+): ViewTopAnchor {
+  let anchorDomId: string | null = null;
+  let anchorResidual = 0;
+  for (const anchor of section.querySelectorAll<HTMLElement>(anchorSelector)) {
+    if (!anchor.id) continue;
+    const top = anchor.getBoundingClientRect().top;
     if (top <= line) {
-      groupId = group.id;
-      residual = Math.round(top - line);
+      anchorDomId = anchor.id;
+      anchorResidual = Math.round(top - line);
     }
   }
-  return { groupId, residual };
+  return { anchorDomId, anchorResidual };
 }
 
-export interface IndexSectionSample extends IndexTopAnchor {
-  /** 索引卡片顶边相对视口的偏移，用于像素级还原。 */
+export interface ViewSectionSample extends ViewTopAnchor {
+  /** 视图卡片顶边相对视口的偏移，用于像素级还原。 */
   sectionTop: number;
 }
 
-/**
- * 采样索引卡片的当前位置；卡片不可见（高度为 0）时返回 null。
- * 供小屏索引在离开页签时写入视图快照。
- */
-export function measureIndexSection(
+export type AnchorResolver = (
   section: HTMLElement,
   line: number,
-): IndexSectionSample | null {
+) => ViewTopAnchor;
+
+/**
+ * 采样视图卡片的当前位置；卡片不可见（高度为 0）时返回 null。
+ * 供小屏页签在离开时写入视图快照。
+ */
+export function measureViewSection(
+  section: HTMLElement,
+  line: number,
+  getAnchor: AnchorResolver = (target, stickyLine) =>
+    measureTopAnchor(target, stickyLine),
+): ViewSectionSample | null {
   const rect = section.getBoundingClientRect();
   if (rect.height <= 0) return null;
-  const anchor = measureIndexTopAnchor(section, line);
   return {
     sectionTop: Math.round(rect.top),
-    groupId: anchor.groupId,
-    residual: anchor.residual,
+    ...getAnchor(section, line),
   };
 }

@@ -85,7 +85,7 @@ function seed(): void {
     toast: null,
     hydrated: true,
     indexScroll: null,
-    indexView: null,
+    paneViews: {},
   });
 }
 
@@ -93,9 +93,9 @@ const view = {
   pane: "relations" as const,
   anchorId: "per-a",
   signature: signatureFor(),
-  groupId: "relation-group-out-ADVOCATES",
-  residual: -20,
   sectionTop: -800,
+  anchorDomId: "relation-group-out-ADVOCATES",
+  anchorResidual: -20,
   groupsVisible: {},
   sourceChapters: [],
 };
@@ -138,7 +138,7 @@ describe("RelationIndex 小屏视图记忆", () => {
   });
 
   it("锚点与内容指纹一致时按像素还原位置", () => {
-    useAnalectsStore.setState({ indexView: view });
+    useAnalectsStore.setState({ paneViews: { relations: view } });
 
     render(<RelationIndex />);
 
@@ -148,11 +148,13 @@ describe("RelationIndex 小屏视图记忆", () => {
 
   it("数据指纹变化时降级到语义锚点", () => {
     useAnalectsStore.setState({
-      indexView: {
-        ...view,
-        signature: "stale-signature",
-        groupId: "relation-group-out-PRAISES",
-        residual: 0,
+      paneViews: {
+        relations: {
+          ...view,
+          signature: "stale-signature",
+          anchorDomId: "relation-group-out-PRAISES",
+          anchorResidual: 0,
+        },
       },
     });
 
@@ -164,7 +166,7 @@ describe("RelationIndex 小屏视图记忆", () => {
 
   it("图谱发来的显式跳转优先于视图记忆", () => {
     useAnalectsStore.setState({
-      indexView: view,
+      paneViews: { relations: view },
       indexScroll: { target: { kind: "top" }, nonce: 7 },
     });
 
@@ -186,7 +188,7 @@ describe("RelationIndex 小屏视图记忆", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: /^乙/ }));
 
-    expect(useAnalectsStore.getState().indexView).toMatchObject({
+    expect(useAnalectsStore.getState().paneViews.relations).toMatchObject({
       pane: "relations",
       anchorId: "per-a",
       sectionTop: -900,
@@ -197,13 +199,13 @@ describe("RelationIndex 小屏视图记忆", () => {
     const { unmount } = render(<RelationIndex />);
     unmount();
 
-    const saved = useAnalectsStore.getState().indexView;
+    const saved = useAnalectsStore.getState().paneViews.relations;
     expect(saved).toMatchObject({
       pane: "relations",
       anchorId: "per-a",
       signature: signatureFor(),
-      groupId: "relation-group-source",
-      residual: -468,
+      anchorDomId: "relation-group-source",
+      anchorResidual: -468,
       sectionTop: -300,
       sourceChapters: [],
     });
@@ -241,11 +243,13 @@ describe("RelationIndex 小屏视图记忆", () => {
         coEdges: { status: "ready", data: { edges: [] }, error: null },
         verses: { status: "ready", data: [], error: null },
       },
-      indexView: {
-        ...view,
-        signature: "stale-signature",
-        groupId: "relation-group-out-PRAISES",
-        groupsVisible: { "out:PRAISES": 20 },
+      paneViews: {
+        relations: {
+          ...view,
+          signature: "stale-signature",
+          anchorDomId: "relation-group-out-PRAISES",
+          groupsVisible: { "out:PRAISES": 20 },
+        },
       },
     });
 

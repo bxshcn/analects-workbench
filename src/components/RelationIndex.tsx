@@ -24,12 +24,13 @@ import {
 import { prefersReducedMotion } from "../hooks/useElementSize";
 import { useMediaQuery } from "../hooks/useMediaQuery";
 import {
-  useIndexViewMemory,
-  useRestorableIndexView,
-} from "../hooks/useIndexViewMemory";
+  usePaneViewMemory,
+  useRestorablePaneView,
+} from "../hooks/usePaneViewMemory";
 import {
   indexScrollRunway,
-  mobileIndexStickyLine,
+  measureTopAnchor,
+  mobileViewStickyLine,
   scrollIndexToTop,
 } from "../lib/scroll";
 import type { CoreNode } from "../types/data";
@@ -140,29 +141,30 @@ export function RelationIndex() {
     ],
   );
 
-  // 小屏索引的视图记忆：采样滚动位置、离开前落盘、回来时还原。
+  // 小屏页签的视图记忆：采样滚动位置、离开前落盘、回来时还原。
   // 桌面端位置由 #index-index-scroll 容器保存，hook 内会自动停用。
-  const restoreCandidate = useRestorableIndexView<"relations">({
+  const restoreCandidate = useRestorablePaneView<"relations">({
     pane: "relations",
     anchorId,
     isDesktop,
   });
 
-  const { captureView } = useIndexViewMemory<"relations">({
+  const { captureView } = usePaneViewMemory<"relations">({
     snapshot: restoreCandidate,
     anchorId,
     isDesktop,
     sectionRef,
     getSignature: () => signature,
     getStickyLine: () =>
-      mobileIndexStickyLine(navRef.current?.getBoundingClientRect().height ?? 0),
+      mobileViewStickyLine(navRef.current?.getBoundingClientRect().height ?? 0),
+    getAnchor: measureTopAnchor,
     buildSnapshot: (sample, meta) => ({
       pane: "relations",
       anchorId: meta.anchorId,
       signature: meta.signature,
-      groupId: sample.groupId,
-      residual: sample.residual,
       sectionTop: sample.sectionTop,
+      anchorDomId: sample.anchorDomId,
+      anchorResidual: sample.anchorResidual,
       groupsVisible: { ...visibleByKeyRef.current },
       sourceChapters: [...sourceChaptersRef.current],
     }),

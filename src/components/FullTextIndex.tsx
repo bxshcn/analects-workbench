@@ -11,12 +11,13 @@ import { WORK_NODE_ID } from "../lib/constants";
 import { prefersReducedMotion, useElementSize } from "../hooks/useElementSize";
 import { useMediaQuery } from "../hooks/useMediaQuery";
 import {
-  useIndexViewMemory,
-  useRestorableIndexView,
-} from "../hooks/useIndexViewMemory";
+  usePaneViewMemory,
+  useRestorablePaneView,
+} from "../hooks/usePaneViewMemory";
 import {
   indexScrollRunway,
-  mobileIndexStickyLine,
+  measureTopAnchor,
+  mobileViewStickyLine,
   scrollToIndexPanel,
 } from "../lib/scroll";
 import type { Verse } from "../types/data";
@@ -44,14 +45,14 @@ export function FullTextIndex() {
 
   // 小屏视图记忆：采样滚动位置、离开前落盘、回来时还原（桌面端自动停用）。
   // getSignature/buildSnapshot 依赖后面的 query/expanded，闭包延迟取值即可。
-  const restoreCandidate = useRestorableIndexView<"fulltext">({
+  const restoreCandidate = useRestorablePaneView<"fulltext">({
     pane: "fulltext",
     anchorId,
     isDesktop,
     enabled: isWork,
   });
 
-  const { captureView } = useIndexViewMemory<"fulltext">({
+  const { captureView } = usePaneViewMemory<"fulltext">({
     snapshot: restoreCandidate,
     enabled: isWork,
     anchorId,
@@ -59,16 +60,17 @@ export function FullTextIndex() {
     sectionRef,
     getSignature: () => signature,
     getStickyLine: () =>
-      mobileIndexStickyLine(
+      mobileViewStickyLine(
         stickyRef.current?.getBoundingClientRect().height ?? 0,
       ),
+    getAnchor: measureTopAnchor,
     buildSnapshot: (sample, meta) => ({
       pane: "fulltext",
       anchorId: meta.anchorId,
       signature: meta.signature,
-      groupId: sample.groupId,
-      residual: sample.residual,
       sectionTop: sample.sectionTop,
+      anchorDomId: sample.anchorDomId,
+      anchorResidual: sample.anchorResidual,
       openChapters: [...expanded],
       query,
     }),

@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-  measureIndexSection,
-  measureIndexTopAnchor,
-  mobileIndexStickyLine,
+  measureTopAnchor,
+  measureViewSection,
+  mobileViewStickyLine,
   readCssPx,
   scrollToIndexPanel,
 } from "./scroll";
@@ -51,15 +51,15 @@ describe("readCssPx", () => {
   });
 });
 
-describe("mobileIndexStickyLine", () => {
-  it("累加历史条、页签条与快捷跳转条的高度", () => {
+describe("mobileViewStickyLine", () => {
+  it("累加历史条、页签条与组件吸顶条的高度", () => {
     // jsdom 没有布局，取回退值 56 + 52。
-    expect(mobileIndexStickyLine(60)).toBe(168);
-    expect(mobileIndexStickyLine(-10)).toBe(108);
+    expect(mobileViewStickyLine(60)).toBe(168);
+    expect(mobileViewStickyLine(-10)).toBe(108);
   });
 });
 
-describe("measureIndexTopAnchor", () => {
+describe("measureTopAnchor", () => {
   afterEach(() => {
     document.body.innerHTML = "";
     vi.restoreAllMocks();
@@ -84,9 +84,9 @@ describe("measureIndexTopAnchor", () => {
       mountGroup("relation-group-source", 220),
     );
 
-    expect(measureIndexTopAnchor(section, 10)).toEqual({
-      groupId: "relation-group-out-ADVOCATES",
-      residual: -130,
+    expect(measureTopAnchor(section, 10)).toEqual({
+      anchorDomId: "relation-group-out-ADVOCATES",
+      anchorResidual: -130,
     });
   });
 
@@ -98,9 +98,9 @@ describe("measureIndexTopAnchor", () => {
       mountGroup("relation-group-source", 260),
     );
 
-    expect(measureIndexTopAnchor(section, 10)).toEqual({
-      groupId: null,
-      residual: 0,
+    expect(measureTopAnchor(section, 10)).toEqual({
+      anchorDomId: null,
+      anchorResidual: 0,
     });
   });
 
@@ -109,14 +109,14 @@ describe("measureIndexTopAnchor", () => {
     document.body.appendChild(section);
     section.append(mountGroup("relation-group-out-PRAISES", 10));
 
-    expect(measureIndexTopAnchor(section, 10)).toEqual({
-      groupId: "relation-group-out-PRAISES",
-      residual: 0,
+    expect(measureTopAnchor(section, 10)).toEqual({
+      anchorDomId: "relation-group-out-PRAISES",
+      anchorResidual: 0,
     });
   });
 });
 
-describe("measureIndexSection", () => {
+describe("measureViewSection", () => {
   afterEach(() => {
     document.body.innerHTML = "";
     vi.restoreAllMocks();
@@ -130,7 +130,7 @@ describe("measureIndexSection", () => {
     } as DOMRect);
     document.body.appendChild(section);
 
-    expect(measureIndexSection(section, 10)).toBeNull();
+    expect(measureViewSection(section, 10)).toBeNull();
   });
 
   it("同时返回卡片顶边偏移与分组锚点", () => {
@@ -147,10 +147,10 @@ describe("measureIndexSection", () => {
     section.appendChild(group);
     document.body.appendChild(section);
 
-    expect(measureIndexSection(section, 10)).toEqual({
+    expect(measureViewSection(section, 10)).toEqual({
       sectionTop: -240,
-      groupId: "full-text-chapter-2",
-      residual: -70,
+      anchorDomId: "full-text-chapter-2",
+      anchorResidual: -70,
     });
   });
 });

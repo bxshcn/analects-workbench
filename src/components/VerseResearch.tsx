@@ -1,12 +1,33 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { BookOpen, ChevronsUp, Loader2, RefreshCw } from "lucide-react";
 import { VerseCard } from "./VerseCard";
-import { useAnalectsStore } from "../store/analectsStore";
+import {
+  useAnalectsStore,
+  type ActiveQuery,
+} from "../store/analectsStore";
 import { formatTriple, sortVerses } from "../lib/graph";
 import { buildHighlightKeywords } from "../lib/highlight";
-import { scrollDetailTo } from "../lib/scroll";
+import {
+  measureTopAnchor,
+  mobileViewStickyLine,
+  scrollDetailTo,
+} from "../lib/scroll";
 import { prefersReducedMotion } from "../hooks/useElementSize";
+import { useMediaQuery } from "../hooks/useMediaQuery";
+import {
+  usePaneViewMemory,
+  useRestorablePaneView,
+} from "../hooks/usePaneViewMemory";
 import type { CoreNode } from "../types/data";
+
+function defaultExpandedCodes(
+  query: ActiveQuery | null,
+  readingCode: string | null,
+): Set<string> {
+  const singleCode =
+    readingCode ?? (query?.verseCodes.length === 1 ? query.verseCodes[0] : null);
+  return new Set(singleCode ? [singleCode] : []);
+}
 
 export function VerseResearch() {
   const anchorId = useAnalectsStore((state) => state.anchorId);
@@ -16,9 +37,36 @@ export function VerseResearch() {
   const query = useAnalectsStore((state) => state.query);
   const readingCode = useAnalectsStore((state) => state.readingCode);
   const retryBackground = useAnalectsStore((state) => state.retryBackground);
-  const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  const isDesktop = useMediaQuery("(min-width: 1024px)");
+
   const headerRef = useRef<HTMLDivElement | null>(null);
   const contentRef = useRef<HTMLDivElement | null>(null);
+  const sectionRef = useRef<HTMLElement | null>(null);
+
+  // 关系/阅读码上下文：只有同一上下文的快照才允许还原。
+  const contextKey = [
+    query?.edgeKey ?? "",
+    query?.direction ?? "",
+    query?.verseCodes.join(",") ?? "",
+    readingCode ?? "",
+  ].join("|");
+
+  const restoreCandidate = useRestorablePaneView<"verses">({
+    pane: "verses",
+    anchorId,
+    isDesktop,
+  });
+  const snapshot =
+    restoreCandidate?.contextKey === contextKey ? restoreCandidate : null;
+
+  const [expanded, setExpanded] = useState<Set<string>>(
+    () =>
+      new Set(
+        snapshot?.expanded ?? [...defaultExpandedCodes(query, readingCode)],
+      ),
+  );
+
+  const previousContextRef = useRef(contextKey);
 
   const nodeById = useMemo(() => {
     const map = new Map<string, CoreNode>();
@@ -34,17 +82,12 @@ export function VerseResearch() {
     [verseState.data],
   );
 
+  // 上下文变化时回到默认展开；挂载时跳过，避免清掉刚从快照恢复的展开状态。
   useEffect(() => {
-    const singleCode =
-      readingCode ??
-      (query?.verseCodes.length === 1 ? query.verseCodes[0] : null);
-    setExpanded(singleCode ? new Set([singleCode]) : new Set());
-  }, [
-    query?.edgeKey,
-    query?.direction,
-    query?.verseCodes.length,
-    readingCode,
-  ]);
+    if (previousContextRef.current === contextKey) return;
+    previousContextRef.current = contextKey;
+    setExpanded(defaultExpandedCodes(query, readingCode));
+  }, [contextKey, query, readingCode]);
 
   const anchor = anchorId ? nodeById.get(anchorId) ?? null : null;
   const target = query ? nodeById.get(query.targetId) ?? null : null;
@@ -60,6 +103,42 @@ export function VerseResearch() {
 
   const activeVerses = readingCode ? (readingVerse ? [readingVerse] : []) : queryVerses;
   const expandedCount = activeVerses.filter((verse) => expanded.has(verse.code)).length;
+
+  // 小屏视图记忆：展开注疏与滚动位置一起存取（桌面端由独立容器保存）。
+  usePaneViewMemory<"verses">({
+    snapshot,
+    anchorId,
+    isDesktop,
+    sectionRef,
+    getSignature: () =>
+      `${verseState.status}|${contextKey}|${activeVerses.length}`,
+    getStickyLine: () =>
+      mobileViewStickyLine(
+        headerRef.current?.getBoundingClientRect().height ?? 0,
+      ),
+    getAnchor: (section, line) => {
+      const anchor = measureTopAnchor(section, line, "[data-view-anchor]");
+      return anchor.anchorDomId
+        ? anchor
+        : {
+            anchorDomId: "verse-research-panel",
+            anchorResidual: Math.round(
+              section.getBoundingClientRect().top - line,
+            ),
+          };
+    },
+    buildSnapshot: (sample, meta) => ({
+      pane: "verses",
+      anchorId: meta.anchorId,
+      signature: meta.signature,
+      sectionTop: sample.sectionTop,
+      anchorDomId: sample.anchorDomId,
+      anchorResidual: sample.anchorResidual,
+      contextKey,
+      expanded: [...expanded],
+    }),
+    applyRunway: () => {},
+  });
 
   const toggleVerse = (code: string) => {
     setExpanded((previous) => {
@@ -118,12 +197,14 @@ export function VerseResearch() {
   };
 
   useEffect(() => {
+    // 本次挂载由视图记忆接管时，不再自动滚到章句内容。
+    if (snapshot) return;
     if (!query && !readingCode) return;
     if (activeVerses.length === 0) return;
     const frame = window.requestAnimationFrame(scrollVerseIntoView);
     return () => window.cancelAnimationFrame(frame);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeVerses.length, query, readingCode]);
+  }, [activeVerses.length, query, readingCode, snapshot]);
 
   if (!query && !readingCode) {
     return (
@@ -148,6 +229,8 @@ export function VerseResearch() {
 
   return (
     <section
+      id="verse-research-panel"
+      ref={sectionRef}
       className="rounded-lg border border-ink/10 bg-white/60 shadow-paper"
       aria-label="关系章句考据区"
     >
